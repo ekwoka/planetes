@@ -20,6 +20,7 @@ bevy = { version = "0.20", features = [
     "x11"
 ] }
 bevy_enhanced_input = "0.27"
+bevy_ahoy = "0.3"
 
 # Vendored from https://github.com/superjesse07/bevy_file_dialog @ 3736222
 bevy_file_dialog = { path = "vendor/bevy_file_dialog" }
@@ -66,11 +67,11 @@ unwrap_used = "warn"
 uninlined_format_args = "warn"
 
 [workspace.metadata.bin]
-cargo-edit = { version = "0.13.13", bins = ["cargo-rm", "cargo-upgrade"], locked = true }
+cargo-edit = { version = "0.13.14", bins = ["cargo-rm", "cargo-upgrade"], locked = true }
 cargo-make = { version = "0.37.24", locked = false }
-cargo-nextest = { version = "0.9.143", locked = true }
+cargo-nextest = { version = "0.9.152", locked = true }
 cargo-watch = { version = "8.5.3", locked = true }
-dioxus-cli = { version = "0.7.10", bins = ["dx"], locked = true }
+dioxus-cli = { version = "0.7.11", bins = ["dx"], locked = true }
 
 [package]
 name = "planetes_sandbox"
@@ -86,6 +87,7 @@ planetes_editor = { workspace = true, optional = true, features = ["avian"] }
 
 bevy.workspace = true
 bevy_enhanced_input.workspace = true
+bevy_ahoy.workspace = true
 
 # Physics
 avian3d.workspace = true

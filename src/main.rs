@@ -13,6 +13,8 @@
 // Disable console on Windows for non-dev builds.
 #![cfg_attr(not(feature = "dev"), windows_subsystem = "windows")]
 
+mod character;
+
 use avian3d::prelude::*;
 use bevy::gltf::GltfPlugin;
 use bevy::light::DirectionalLightShadowMap;
@@ -21,7 +23,14 @@ use bevy::{
     image::{ImageAddressMode, ImageSamplerDescriptor},
     prelude::*,
 };
+use bevy_ahoy::AhoyPlugins;
+use bevy_ahoy::camera::CharacterControllerCamera;
+use bevy_ahoy::input::Movement;
+use bevy_enhanced_input::action::events::Fire;
+use bevy_enhanced_input::context::InputContextAppExt;
 use bevy_enhanced_input::prelude::EnhancedInputPlugin;
+
+use crate::character::{PlayerInput, player};
 
 /// Runs the Sandbox
 fn main() -> AppExit {
@@ -68,35 +77,60 @@ impl Plugin for AppPlugin {
                 .set(GltfPlugin::default()),
             EnhancedInputPlugin,
             PhysicsPlugins::default(),
+            AhoyPlugins::default(),
         ));
+        app.add_input_context::<PlayerInput>();
         // Add other plugins.
         #[cfg(feature = "editor")]
         app.add_plugins(planetes_editor::plugin);
         app.insert_resource(DirectionalLightShadowMap { size: 4096 });
         // Spawn the main camera.
-        app.add_systems(Startup, spawn_camera);
+        app.add_systems(Startup, (spawn_level, spawn_camera));
+        app.add_observer(test_observer);
     }
 }
 
+fn test_observer(motion: On<Fire<Movement>>) {
+    info!("Rotating Camera: {}", motion.value);
+}
+
 /// Identifies the camera to be used for Anchored UI Elements from bevy_ui_anchor::AnchorUiPlugin
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct UICamera;
 
 /// Spawns the main view camera.
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn((
-        Name::new("Camera"),
-        Camera {
-            order: 2,
-            is_active: true,
-            ..Default::default()
-        },
-        Camera3d::default(),
-        Transform::from_xyz(0.0, 0.0, 30.0),
-        UICamera,
-        #[cfg(feature = "editor")]
-        planetes_editor::MainView,
-    ));
+    commands.spawn_scene(bsn! {
+        #Player
+        @player()
+        CharacterControllerCamera[
+            #Camera
+            Camera {
+                order: 2,
+                is_active: true
+            }
+            Camera3d
+            UICamera
+        ]
+    });
+}
+
+fn spawn_level(mut commands: Commands) {
+    commands.spawn_scene(bsn! {
+        RigidBody::Static
+        Collider::cuboid(100.0, 2.0, 100.0)
+        Transform::from_xyz(0.0, 0.0, 0.0)
+        Mesh3d(asset_value(Cuboid::new(100.0, 2.0, 100.0)))
+        MeshMaterial3d::<StandardMaterial>(asset_value(Color::srgb_u8(124, 144, 255)))
+    });
+    commands.spawn_scene(bsn! {
+        DirectionalLight {
+            color: Color::srgb(0.65, 0.75, 0.90),
+            illuminance: 800.0,
+            shadow_maps_enabled: false,
+        }
+        Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_3,))
+    });
 }
 
 /// Creates the default image sampler to allow textures to be tiled.
