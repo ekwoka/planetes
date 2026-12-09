@@ -16,3 +16,6 @@ assets/**/*.bsp
 # Temp Binary Assets
 assets/**/*.glb
 assets/models
+
+# Claude Code agent worktrees
+.claude/worktrees/

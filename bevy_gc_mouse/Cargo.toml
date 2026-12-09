@@ -1,0 +1,44 @@
+[package]
+name = "bevy_gc_mouse"
+description = "Raw mouse look on macOS from Apple GameController (GCMouse) deltas"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_input.workspace = true
+bevy_math.workspace = true
+# Used by the macOS override; elsewhere only by the crate docs' links.
+bevy_window.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+bevy_time.workspace = true
+# Used directly instead of via bevy_log, which would re-enable bevy_app's and bevy_ecs's
+# default features. Same declaration as bevy_log's, so this is the crate its `info!` etc.
+# re-export. Not the workspace entry: its max_level features would apply to the whole game.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+# Apple GameController bindings (objc2 0.6 family, already used by wgpu and cpal).
+block2 = { version = "0.6", default-features = false, features = ["std"] }
+# NSArray and NSString come with objc2-game-controller's GCMouse feature. NSEnumerator
+# provides `NSArray` iteration.
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "NSEnumerator",
+    "NSNotification",
+    "NSOperation",
+] }
+objc2-game-controller = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "GCMouse",
+    "GCMouseInput",
+    "GCPhysicalInputProfile",
+] }
+
+[lints]
+workspace = true

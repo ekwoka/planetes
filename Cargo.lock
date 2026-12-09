@@ -1102,6 +1102,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "bevy_gc_mouse"
+version = "0.1.0"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_input",
+ "bevy_math",
+ "bevy_time",
+ "bevy_window",
+ "block2 0.6.2",
+ "objc2-foundation 0.3.2",
+ "objc2-game-controller",
+ "tracing",
+]
+
+[[package]]
 name = "bevy_gilrs"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2059,6 +2075,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "bevy_ui_anchor"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c08db198ba66a1f9f2bed21ca8a90bee974ece0d86eea151378c1e0a0df8b81"
+dependencies = [
+ "bevy",
 ]
 
 [[package]]
@@ -5089,6 +5114,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-game-controller"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1962c1882c5abcedb18e5f01acffeaad7b3cbd0a9d4cd8f5ca259ba8a64cb9a3"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-io-kit"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5560,8 +5596,12 @@ dependencies = [
  "bevy",
  "bevy_ahoy",
  "bevy_enhanced_input",
+ "bevy_gc_mouse",
+ "bevy_ui_anchor",
+ "bevy_ui_html",
  "getrandom 0.4.4",
  "planetes_editor",
+ "rand 0.10.4",
  "serde",
 ]
 
