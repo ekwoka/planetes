@@ -13,7 +13,14 @@
 // Disable console on Windows for non-dev builds.
 #![cfg_attr(not(feature = "dev"), windows_subsystem = "windows")]
 
-mod character;
+mod cursor;
+mod hold;
+mod labels;
+mod pickup;
+mod pickup_target;
+mod props;
+mod push_limit;
+mod smoothing;
 
 use avian3d::prelude::*;
 use bevy::gltf::GltfPlugin;
@@ -25,12 +32,16 @@ use bevy::{
 };
 use bevy_ahoy::AhoyPlugins;
 use bevy_ahoy::camera::CharacterControllerCamera;
-use bevy_ahoy::input::Movement;
-use bevy_enhanced_input::action::events::Fire;
-use bevy_enhanced_input::context::InputContextAppExt;
+use bevy_ahoy::pickup::prelude::{
+    AvianPickupActor, AvianPickupActorHoldConfig, AvianPickupActorPullConfig,
+};
 use bevy_enhanced_input::prelude::EnhancedInputPlugin;
 
-use crate::character::{PlayerInput, player};
+use planetes_character::player;
+
+use crate::pickup::{
+    HOLD_ANGULAR_EASING, HOLD_DISTANCE, HOLD_PITCH_LIMIT, MAX_PICKUP_MASS, pickup_query_filter,
+};
 
 /// Runs the Sandbox
 fn main() -> AppExit {
@@ -79,19 +90,22 @@ impl Plugin for AppPlugin {
             PhysicsPlugins::default(),
             AhoyPlugins::default(),
         ));
-        app.add_input_context::<PlayerInput>();
+        // Must be added after `EnhancedInputPlugin` (see `planetes_character`'s docs).
+        app.add_plugins(planetes_character::plugin);
+        app.add_plugins(hold::plugin);
+        app.add_plugins(push_limit::plugin);
+        app.add_plugins(cursor::plugin);
+        app.add_plugins(labels::plugin);
+        app.add_plugins(pickup_target::plugin);
         // Add other plugins.
         #[cfg(feature = "editor")]
         app.add_plugins(planetes_editor::plugin);
         app.insert_resource(DirectionalLightShadowMap { size: 4096 });
         // Spawn the main camera.
         app.add_systems(Startup, (spawn_level, spawn_camera));
-        app.add_observer(test_observer);
+        app.add_plugins(props::plugin);
+        app.add_plugins(smoothing::plugin);
     }
-}
-
-fn test_observer(motion: On<Fire<Movement>>) {
-    info!("Rotating Camera: {}", motion.value);
 }
 
 /// Identifies the camera to be used for Anchored UI Elements from bevy_ui_anchor::AnchorUiPlugin
@@ -111,6 +125,21 @@ fn spawn_camera(mut commands: Commands) {
             }
             Camera3d
             UICamera
+            // The camera is the avian_pickup actor (ahoy requires it on `CharacterControllerCameraOf`).
+            // It sits inside the player capsule, so its queries must skip the player's own
+            // collider. Held props don't collide with the player (see `hold`); the hold
+            // constants are about looks and reaching other props (see `pickup`).
+            // (`actor_filter` is unused by avian_pickup 0.7, so it keeps its default.)
+            AvianPickupActor {
+                prop_filter: {pickup_query_filter()},
+                obstacle_filter: {pickup_query_filter()},
+                pull: AvianPickupActorPullConfig { max_prop_mass: MAX_PICKUP_MASS },
+                hold: AvianPickupActorHoldConfig {
+                    preferred_distance: HOLD_DISTANCE,
+                    pitch_range: {-HOLD_PITCH_LIMIT..=HOLD_PITCH_LIMIT},
+                    angular_velocity_easing: HOLD_ANGULAR_EASING,
+                },
+            }
         ]
     });
 }

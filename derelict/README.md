@@ -44,8 +44,13 @@ The vertical slice represents a minimal but complete gameplay loop that captures
 - [ ] Crouch mechanics
 
 **Technical Notes:**
-- Use `bevy-tnua` for character controller (already in workspace)
-- Use `avian3d` for physics/collision (already in workspace)
+- Use `bevy_ahoy` for the kinematic character controller (already in workspace)
+  - Walking, jumping (with coyote time and input buffering), crouching, stair stepping, ramps, and ground snapping come out of the box via `CharacterController`
+  - Sprinting is not a built-in mode: scale `CharacterController::speed` / `max_speed` while a sprint action is held
+  - First-person camera is provided: put the camera under the player's `CharacterControllerCamera` (or add `CharacterControllerCameraOf` to it), driven by the `RotateCamera` action
+  - Third-person orbit camera and occlusion handling are **not** provided by ahoy and need a custom camera system
+- Input actions (`Movement`, `Jump`, `Crouch`, `RotateCamera`, etc.) are `bevy_enhanced_input` actions defined by ahoy
+- Use `avian3d` for physics/collision (already in workspace; ahoy is built on it)
 
 ---
 
@@ -97,6 +102,7 @@ The vertical slice represents a minimal but complete gameplay loop that captures
   - Range limitation
 
 **Technical Notes:**
+- bevy_ahoy has optional `avian_pickup` integration (`PullObject` / `DropObject` / `ThrowObject` actions, `pickup` feature, on by default) that may cover physical item grabbing; inventory pickup itself is still custom
 - Keep item data simple: name, value, weight, type
 - Use Bevy's ECS for flexible item component composition
 - Consider future networking: make item IDs deterministic
@@ -241,8 +247,8 @@ The vertical slice represents a minimal but complete gameplay loop that captures
 ### Key Systems
 
 **Player Controller:**
-- Character movement (bevy-tnua)
-- Camera management (first/third person)
+- Character movement (bevy_ahoy)
+- Camera management (first person via bevy_ahoy, third person custom)
 - Input handling (bevy_enhanced_input)
 
 **Inventory System:**
@@ -291,18 +297,6 @@ The vertical slice represents a minimal but complete gameplay loop that captures
 - **Scope Management:** Cut features ruthlessly to hit vertical slice
 - **Visual Polish:** Gray-box is fine for vertical slice; polish later
 - **Audio:** Even simple footsteps and ambient audio massively improve feel
-
----
-
-## Getting Started
-
-```bash
-# Run DERELICT prototype
-cargo run -p derelict
-
-# Run with dev features (hot reloading, debug tools)
-cargo run -p derelict --features dev_native
-```
 
 ---
 

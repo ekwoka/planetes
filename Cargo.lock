@@ -5569,6 +5569,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
+name = "planetes_character"
+version = "0.1.0"
+dependencies = [
+ "avian3d",
+ "bevy_ahoy",
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_enhanced_input",
+ "bevy_gc_mouse",
+ "bevy_input",
+ "bevy_scene",
+ "bevy_transform",
+]
+
+[[package]]
 name = "planetes_editor"
 version = "0.0.2"
 dependencies = [
@@ -5600,6 +5615,7 @@ dependencies = [
  "bevy_ui_anchor",
  "bevy_ui_html",
  "getrandom 0.4.4",
+ "planetes_character",
  "planetes_editor",
  "rand 0.10.4",
  "serde",

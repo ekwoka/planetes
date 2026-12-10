@@ -144,13 +144,16 @@ Each prototype is a focused, playable game in its own right, designed to test an
 ### Phase 4: Release
 - [ ] Final balancing and optimization
 - [ ] Platform builds (PC, macOS)
-- [ ] Open source release for game owners
+- [ ] Source available release for game owners
 
 ---
 
 ## Technical Stack
 
 - **Engine:** Bevy (Rust)
+- **Physics:** avian3d
+- **Character Controller:** bevy_ahoy
+- **Input:** bevy_enhanced_input
 - **Languages:** Rust
 - **Platforms:** PC (Windows/Linux), macOS
 
@@ -161,7 +164,7 @@ Each prototype is a focused, playable game in its own right, designed to test an
 This project is in early concept/prototype phase. Contribution guidelines will be established as individual prototypes solidify.
 
 **Component Licensing:** Public source (free to use and learn from)
-**Final Game Licensing:** Open source for game owners only
+**Final Game Licensing:** Source available for game owners only
 
 ---
 

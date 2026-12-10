@@ -1,0 +1,24 @@
+[package]
+name = "planetes_character"
+description = "The Planetes player character: its scene and its input context"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy_gc_mouse.workspace = true
+
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_input = { workspace = true, features = ["keyboard", "gamepad"] }
+bevy_scene.workspace = true
+bevy_transform.workspace = true
+bevy_enhanced_input.workspace = true
+bevy_ahoy.workspace = true
+
+# Physics
+avian3d.workspace = true
+
+[lints]
+workspace = true
