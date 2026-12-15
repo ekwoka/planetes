@@ -1,0 +1,26 @@
+[package]
+name = "planetes_station_gen"
+description = "Procedural space-station interiors: rooms and hallways on a 3D cell grid, from a RON catalog"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# `serialize` lets the RON catalog and `GenSettings` use `UVec3`/`IVec3`.
+bevy_math = { workspace = true, features = ["serialize"] }
+serde.workspace = true
+rand.workspace = true
+ron.workspace = true
+
+# `bevy` feature: `RoomCatalog` as an asset with a `*.rooms.ron` loader.
+bevy_app = { workspace = true, optional = true }
+bevy_asset = { workspace = true, optional = true }
+bevy_reflect = { workspace = true, optional = true }
+
+[features]
+default = ["bevy"]
+bevy = ["dep:bevy_app", "dep:bevy_asset", "dep:bevy_reflect"]
+
+[lints]
+workspace = true

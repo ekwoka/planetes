@@ -1,6 +1,7 @@
-//! Gray-boxed physics props scattered around the sandbox floor.
+//! Gray-boxed physics props.
 //!
-//! Two families of props are spawned on [`Startup`]:
+//! Two families of props, spawned by [`item`] and [`heavy`] (the station's loot uses
+//! them, see [`crate::station`]):
 //! - [`ItemKind`]: small, light (<= 10 kg) objects tagged with [`PickupItem`].
 //! - [`HeavyKind`]: large, heavy (>= 60 kg) objects tagged with [`HeavyProp`].
 //!
@@ -8,38 +9,23 @@
 //! [`Collider`] (a compound collider for multi-part shapes) and an explicit [`Mass`].
 //! The visible meshes are child entities, one per part. Each body has
 //! [`TransformInterpolation`], so its meshes move smoothly between physics ticks.
-
-use std::f32::consts::{PI, TAU};
+//!
+//! The plugin labels every [`PickupItem`] with its name, shown while it is the
+//! [`PickupTarget`].
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
-use rand::{Rng, RngExt};
 
 use crate::labels::{FloatingLabel, FloatingLabelSystems, LabelShown};
 use crate::pickup_target::{PickupTarget, PickupTargetSystems};
 
-/// Half the side length of the area props are scattered in (the floor spans [-50, 50]).
-const SPAWN_HALF_EXTENT: f32 = 45.0;
-/// Radius around the origin kept clear for the player spawn.
-const SPAWN_CLEAR_RADIUS: f32 = 4.0;
-/// Height of the floor's top surface.
-const FLOOR_TOP: f32 = 1.0;
-/// Number of pickable items to spawn.
-const ITEM_COUNT: usize = 36;
-/// Number of heavy bodies to spawn.
-const HEAVY_COUNT: usize = 20;
-/// Placement attempts per prop before giving up on it.
-const MAX_PLACEMENT_ATTEMPTS: usize = 64;
-
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, spawn_props)
-        .add_observer(label_pickup_items)
-        .add_systems(
-            PostUpdate,
-            show_pickup_target_label
-                .after(PickupTargetSystems::Update)
-                .before(FloatingLabelSystems::ApplyVisibility),
-        );
+    app.add_observer(label_pickup_items).add_systems(
+        PostUpdate,
+        show_pickup_target_label
+            .after(PickupTargetSystems::Update)
+            .before(FloatingLabelSystems::ApplyVisibility),
+    );
 }
 
 /// Marker for props light enough to be picked up by the player.
@@ -178,7 +164,7 @@ fn parts_collider(parts: &[Part]) -> Collider {
 }
 
 /// Radius of a sphere around the prop origin containing every part (rotation independent).
-fn parts_bounding_radius(parts: &[Part]) -> f32 {
+pub fn parts_bounding_radius(parts: &[Part]) -> f32 {
     parts
         .iter()
         .map(|part| part.offset.length() + part.shape.bounding_radius())
@@ -186,7 +172,7 @@ fn parts_bounding_radius(parts: &[Part]) -> f32 {
 }
 
 /// Distance from the prop origin down to its lowest point when spawned upright.
-fn parts_bottom(parts: &[Part]) -> f32 {
+pub fn parts_bottom(parts: &[Part]) -> f32 {
     parts
         .iter()
         .map(|part| part.shape.half_height() - part.offset.y)
@@ -494,73 +480,4 @@ pub fn heavy(kind: HeavyKind, transform: Transform) -> impl Scene {
         kind.color(),
         transform,
     )
-}
-
-/// Tracks footprints of already placed props so new ones don't spawn inside them.
-#[derive(Default)]
-struct Placer {
-    placed: Vec<(Vec2, f32)>,
-}
-
-impl Placer {
-    /// Finds a free spot for a prop with the given horizontal footprint radius.
-    fn place(&mut self, rng: &mut impl Rng, radius: f32) -> Option<Vec2> {
-        let limit = SPAWN_HALF_EXTENT - radius;
-        for _ in 0..MAX_PLACEMENT_ATTEMPTS {
-            let pos = Vec2::new(
-                rng.random_range(-limit..limit),
-                rng.random_range(-limit..limit),
-            );
-            if pos.length() < SPAWN_CLEAR_RADIUS + radius {
-                continue;
-            }
-            if self
-                .placed
-                .iter()
-                .any(|&(other, other_radius)| other.distance(pos) < other_radius + radius)
-            {
-                continue;
-            }
-            self.placed.push((pos, radius));
-            return Some(pos);
-        }
-        None
-    }
-}
-
-fn spawn_props(mut commands: Commands) {
-    let mut rng = rand::rng();
-    let mut placer = Placer::default();
-
-    // Heavy bodies first: they're large, so they get first pick of the free space.
-    for i in 0..HEAVY_COUNT {
-        let kind = HeavyKind::ALL[i % HeavyKind::ALL.len()];
-        let parts = kind.parts();
-        // Spawned upright with a random yaw; a small gap lets them settle onto the floor.
-        let Some(pos) = placer.place(&mut rng, parts_bounding_radius(&parts)) else {
-            continue;
-        };
-        let y = FLOOR_TOP + parts_bottom(&parts) + 0.05;
-        let transform = Transform::from_xyz(pos.x, y, pos.y)
-            .with_rotation(Quat::from_rotation_y(rng.random_range(0.0..TAU)));
-        commands.spawn_scene(heavy(kind, transform));
-    }
-
-    for i in 0..ITEM_COUNT {
-        let kind = ItemKind::ALL[i % ItemKind::ALL.len()];
-        let radius = parts_bounding_radius(&kind.parts());
-        let Some(pos) = placer.place(&mut rng, radius) else {
-            continue;
-        };
-        // Random orientation, dropped from a little above the floor so it tumbles and settles.
-        let y = FLOOR_TOP + radius + rng.random_range(0.2..1.0);
-        let rotation = Quat::from_euler(
-            EulerRot::YXZ,
-            rng.random_range(0.0..TAU),
-            rng.random_range(-PI..PI),
-            rng.random_range(-PI..PI),
-        );
-        let transform = Transform::from_xyz(pos.x, y, pos.y).with_rotation(rotation);
-        commands.spawn_scene(item(kind, transform));
-    }
 }

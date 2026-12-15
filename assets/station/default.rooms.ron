@@ -1,0 +1,256 @@
+// Default room catalog for `planetes_station_gen`.
+//
+// Every def is written UNROTATED; the generator tries all four quarter turns itself, so
+// there is no need for "corner left" and "corner right" variants.
+//
+// Fields:
+//   name       Free text, for debugging and for the consumer to pick meshes by.
+//   kind       `Hallway` or `Room`. `GenSettings::hallway_weight`/`room_weight` scale each kind.
+//   size       (x, y, z) in grid cells. y is height in floors.
+//   connectors Doorway spots: `cell` is a local cell (0-based, inside `size`) and `facing` is
+//              which wall of that cell the door is on. That wall must be on the def's outer
+//              boundary: PosX needs cell.x == size.x - 1, NegX needs cell.x == 0,
+//              PosZ needs cell.z == size.z - 1, NegZ needs cell.z == 0.
+//   weight     Relative pick chance among defs that fit (default 1.0, 0 disables the def).
+//   loot_slots Max loot spawns in this def (default 0). Each slot rolls `loot_chance` plus
+//              `loot_depth_bonus` per door step past the first.
+//
+// How kinds are used: a `Room` never connects straight to another `Room`, and rooms are
+// always at least `GenSettings::min_hallway_run` hallway cells apart along the corridors
+// (and `room_spacing` cells apart on the grid). Corridors are made of the `Hallway` defs
+// below; once one has run `max_hallway_run` cells it ends in a room if one fits. The
+// weights favour long straights over 1-cell junctions so corridors read as corridors.
+//
+// All doors here sit on the ground floor (cell.y == 0) so every room is walkable without
+// stairs. The generator does support doors on upper floors of tall defs.
+//
+// NOTE: the sandbox renderer currently only draws single-storey walkable rooms: a door on
+// an upper floor opens into mid-air there (no stairs or upper floor are built), and
+// hallways must be 1 cell tall (size.y == 1). It also opens a hallway through every cell
+// of its box, so hallways are 1 cell wide (an L-shaped box would render as a loop around a
+// pillar): corners come from the 1-cell `hall_corner`.
+//
+// Dead ends: the stub hallway and the 1-door rooms end a branch on purpose; any connector
+// can also be left unconnected, and every connector still unconnected once generation
+// settles gets a closed ("capped") door, so branches end even without them.
+(
+    rooms: [
+        // ---------------------------------------------------------------- Hallways
+
+        // 1 connection: a short dead-end stub (closed hatch, airlock, maintenance nook).
+        (
+            name: "hall_stub",
+            kind: Hallway,
+            size: (1, 1, 1),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+            ],
+            weight: 0.1,
+        ),
+        // 2 connections: straight, two cells long.
+        (
+            name: "hall_straight_2",
+            kind: Hallway,
+            size: (1, 1, 2),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 1), facing: PosZ),
+            ],
+            weight: 0.8,
+        ),
+        // 2 connections: straight, three cells long.
+        (
+            name: "hall_straight_3",
+            kind: Hallway,
+            size: (1, 1, 3),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 2), facing: PosZ),
+            ],
+            weight: 1.2,
+        ),
+        // 2 connections: straight, four cells long.
+        (
+            name: "hall_straight_4",
+            kind: Hallway,
+            size: (1, 1, 4),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 3), facing: PosZ),
+            ],
+            weight: 1.0,
+        ),
+        // 2 connections: 90 degree corner.
+        (
+            name: "hall_corner",
+            kind: Hallway,
+            size: (1, 1, 1),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 0), facing: PosX),
+            ],
+            weight: 0.7,
+        ),
+        // 3 connections: T junction.
+        (
+            name: "hall_t",
+            kind: Hallway,
+            size: (1, 1, 1),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 0), facing: PosX),
+                (cell: (0, 0, 0), facing: NegX),
+            ],
+            weight: 0.3,
+        ),
+        // 3 connections: a three-cell straight with a side door halfway along.
+        (
+            name: "hall_long_t",
+            kind: Hallway,
+            size: (1, 1, 3),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 2), facing: PosZ),
+                (cell: (0, 0, 1), facing: PosX),
+            ],
+            weight: 0.35,
+        ),
+        // 4 connections: crossroads.
+        (
+            name: "hall_cross",
+            kind: Hallway,
+            size: (1, 1, 1),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (0, 0, 0), facing: PosZ),
+                (cell: (0, 0, 0), facing: PosX),
+                (cell: (0, 0, 0), facing: NegX),
+            ],
+            weight: 0.15,
+        ),
+
+        // ---------------------------------------------------------------- Small rooms (2x1x2)
+
+        // 1 connection: storage closet, a loot dead end.
+        (
+            name: "storage",
+            kind: Room,
+            size: (2, 1, 2),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+            ],
+            weight: 0.7,
+            loot_slots: 2,
+        ),
+        // 2 connections: crew quarters, door in and door out on adjacent walls.
+        (
+            name: "quarters",
+            kind: Room,
+            size: (2, 1, 2),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (1, 0, 1), facing: PosX),
+            ],
+            weight: 0.8,
+            loot_slots: 1,
+        ),
+
+        // ---------------------------------------------------------------- Medium rooms (3x1x3)
+
+        // 1 connection: vault, rare and loot-heavy.
+        (
+            name: "vault",
+            kind: Room,
+            size: (3, 1, 3),
+            connectors: [
+                (cell: (1, 0, 0), facing: NegZ),
+            ],
+            weight: 0.25,
+            loot_slots: 4,
+        ),
+        // 2 connections: lab, doors on opposite walls.
+        (
+            name: "lab",
+            kind: Room,
+            size: (3, 1, 3),
+            connectors: [
+                (cell: (1, 0, 0), facing: NegZ),
+                (cell: (1, 0, 2), facing: PosZ),
+            ],
+            weight: 0.8,
+            loot_slots: 2,
+        ),
+        // 3 connections: mess hall.
+        (
+            name: "mess_hall",
+            kind: Room,
+            size: (3, 1, 3),
+            connectors: [
+                (cell: (1, 0, 0), facing: NegZ),
+                (cell: (2, 0, 1), facing: PosX),
+                (cell: (0, 0, 1), facing: NegX),
+            ],
+            weight: 0.7,
+            loot_slots: 2,
+        ),
+        // 4 connections: hub, a door in the middle of every wall.
+        (
+            name: "hub",
+            kind: Room,
+            size: (3, 1, 3),
+            connectors: [
+                (cell: (1, 0, 0), facing: NegZ),
+                (cell: (1, 0, 2), facing: PosZ),
+                (cell: (2, 0, 1), facing: PosX),
+                (cell: (0, 0, 1), facing: NegX),
+            ],
+            weight: 0.6,
+            loot_slots: 1,
+        ),
+
+        // ---------------------------------------------------------------- Long room (4x1x2)
+
+        // 3 connections: observation deck, two doors on the long side.
+        (
+            name: "observation",
+            kind: Room,
+            size: (4, 1, 2),
+            connectors: [
+                (cell: (0, 0, 0), facing: NegZ),
+                (cell: (3, 0, 0), facing: NegZ),
+                (cell: (3, 0, 1), facing: PosX),
+            ],
+            weight: 0.5,
+            loot_slots: 2,
+        ),
+
+        // ---------------------------------------------------------------- Tall rooms (3x2x4)
+
+        // 2 connections: cargo bay, two floors high, doors at both ends.
+        (
+            name: "cargo_bay",
+            kind: Room,
+            size: (3, 2, 4),
+            connectors: [
+                (cell: (1, 0, 0), facing: NegZ),
+                (cell: (1, 0, 3), facing: PosZ),
+            ],
+            weight: 0.35,
+            loot_slots: 3,
+        ),
+        // 4 connections: atrium, two floors high, a door on every wall.
+        (
+            name: "atrium",
+            kind: Room,
+            size: (3, 2, 4),
+            connectors: [
+                (cell: (1, 0, 0), facing: NegZ),
+                (cell: (1, 0, 3), facing: PosZ),
+                (cell: (2, 0, 1), facing: PosX),
+                (cell: (0, 0, 2), facing: NegX),
+            ],
+            weight: 0.3,
+            loot_slots: 3,
+        ),
+    ],
+)

@@ -14,13 +14,16 @@
 #![cfg_attr(not(feature = "dev"), windows_subsystem = "windows")]
 
 mod cursor;
+mod fall_reset;
 mod hold;
 mod labels;
+mod minimap;
 mod pickup;
 mod pickup_target;
 mod props;
 mod push_limit;
 mod smoothing;
+mod station;
 
 use avian3d::prelude::*;
 use bevy::gltf::GltfPlugin;
@@ -101,9 +104,15 @@ impl Plugin for AppPlugin {
         #[cfg(feature = "editor")]
         app.add_plugins(planetes_editor::plugin);
         app.insert_resource(DirectionalLightShadowMap { size: 4096 });
+        // Space: nearly black, so the station's own lights do the work.
+        app.insert_resource(ClearColor(Color::srgb(0.004, 0.005, 0.012)));
         // Spawn the main camera.
         app.add_systems(Startup, (spawn_level, spawn_camera));
         app.add_plugins(props::plugin);
+        // The landing pad, its button and the generated station.
+        app.add_plugins(station::plugin);
+        // The minimap of the station, in a corner of the screen.
+        app.add_plugins(minimap::plugin);
         app.add_plugins(smoothing::plugin);
     }
 }
@@ -112,11 +121,13 @@ impl Plugin for AppPlugin {
 #[derive(Component, Default, Clone)]
 struct UICamera;
 
-/// Spawns the main view camera.
-fn spawn_camera(mut commands: Commands) {
+/// Spawns the player, on the landing pad facing the station's entrance, and its camera.
+fn spawn_camera(settings: Res<station::StationSettings>, mut commands: Commands) {
+    let spawn = station::player_spawn(&settings);
     commands.spawn_scene(bsn! {
         #Player
         @player()
+        spawn
         CharacterControllerCamera[
             #Camera
             Camera {
@@ -144,14 +155,8 @@ fn spawn_camera(mut commands: Commands) {
     });
 }
 
+/// Spawns the level's lighting. The ground is the landing pad (see [`station`]).
 fn spawn_level(mut commands: Commands) {
-    commands.spawn_scene(bsn! {
-        RigidBody::Static
-        Collider::cuboid(100.0, 2.0, 100.0)
-        Transform::from_xyz(0.0, 0.0, 0.0)
-        Mesh3d(asset_value(Cuboid::new(100.0, 2.0, 100.0)))
-        MeshMaterial3d::<StandardMaterial>(asset_value(Color::srgb_u8(124, 144, 255)))
-    });
     commands.spawn_scene(bsn! {
         DirectionalLight {
             color: Color::srgb(0.65, 0.75, 0.90),

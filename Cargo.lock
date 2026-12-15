@@ -5617,6 +5617,7 @@ dependencies = [
  "getrandom 0.4.4",
  "planetes_character",
  "planetes_editor",
+ "planetes_station_gen",
  "rand 0.10.4",
  "serde",
 ]
@@ -5626,6 +5627,19 @@ name = "planetes_scene_state"
 version = "0.0.2"
 dependencies = [
  "bevy",
+]
+
+[[package]]
+name = "planetes_station_gen"
+version = "0.1.0"
+dependencies = [
+ "bevy_app",
+ "bevy_asset",
+ "bevy_math",
+ "bevy_reflect",
+ "rand 0.10.4",
+ "ron",
+ "serde",
 ]
 
 [[package]]

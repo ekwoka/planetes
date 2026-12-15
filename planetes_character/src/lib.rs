@@ -25,6 +25,12 @@
 //! | Pull / pick up| Hold right mouse or E  | Hold LT        |
 //! | Drop          | Press right mouse or E | Press LT       |
 //! | Throw         | Press left mouse       | Press RT       |
+//! | Interact      | Press F                | Press West (X) |
+//!
+//! [`Interact`] is the "use" key for things in the world that aren't props (buttons,
+//! switches, ...). This crate only declares and binds it: the app decides what the player
+//! is pointing at and observes `Fire<Interact>`. It works while holding a prop, and E stays
+//! Pull/Drop, so it gets its own key.
 //!
 //! This mirrors Source's gravity gun / use-key model that avian_pickup implements:
 //! holding the pull button tugs a prop towards you (or grabs it right away if it is
@@ -69,7 +75,7 @@ use bevy_enhanced_input::{
     binding::{Binding, relationship::Bindings},
     context::InputContextAppExt,
     modifier::{dead_zone::DeadZone, delta_scale::DeltaScale, scale::Scale},
-    prelude::{InputConditionAppExt, Press},
+    prelude::{InputAction, InputConditionAppExt, Press},
     preset::{
         axial::{self, left_stick},
         cardinal::wasd_keys,
@@ -121,6 +127,14 @@ pub const PLAYER_LAYER: LayerMask = LayerMask(1 << 1);
 /// The player's input context. [`player`] puts its actions on the player entity.
 #[derive(Component, Default, Clone)]
 pub struct PlayerInput;
+
+/// Interact with whatever the player is looking at (press a button, flip a switch, ...).
+///
+/// Fires once per press (F or gamepad West); see the [crate docs](crate#bindings). What it
+/// does is up to the app, which observes `On<Fire<Interact>>`.
+#[derive(Debug, InputAction)]
+#[action_output(bool)]
+pub struct Interact;
 
 /// Registers the [`PlayerInput`] context, its custom conditions and their observers, and
 /// [`GcMousePlugin`].
@@ -219,6 +233,14 @@ pub fn player() -> impl Scene {
                 Binding(MouseButton::Left)
                 --
                 Binding(GamepadButton::RightTrigger2)
+            ]
+            --
+            Action::<Interact>::new()
+            Press
+            Bindings [
+                Binding(KeyCode::KeyF)
+                --
+                Binding(GamepadButton::West)
             ]
         ]
     }
