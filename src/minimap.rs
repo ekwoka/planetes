@@ -434,105 +434,115 @@ fn absolute(rect: Rect) -> Node {
 }
 
 /// The UI node of a [`MapShape`].
-fn shape_node(shape: MapShape) -> impl Bundle {
+fn shape_node(shape: MapShape) -> impl Scene {
     let (border, border_color) = shape.kind.border().unwrap_or((0.0, Color::NONE));
-    (
-        Name::new(shape.kind.name()),
-        Node {
-            border: UiRect::all(Val::Px(border)),
-            ..absolute(shape.rect)
-        },
-        BackgroundColor(shape.kind.color()),
-        BorderColor::all(border_color),
-        Pickable::IGNORE,
-    )
+    let name = Name::new(shape.kind.name());
+    let node = Node {
+        border: UiRect::all(Val::Px(border)),
+        ..absolute(shape.rect)
+    };
+    let background = BackgroundColor(shape.kind.color());
+    bsn! {
+        name
+        node
+        background
+        ~{BorderColor::all(border_color)}
+        ~{Pickable::IGNORE}
+    }
 }
 
 /// Spawns the empty minimap panel, its caption and the (hidden) player marker. Its shapes
 /// are added by [`rebuild_minimap`].
 fn spawn_minimap(mut commands: Commands) {
+    let root = MINIMAP_CORNER.root_node();
+    commands.spawn_scene(bsn! {
+        Name("Minimap")
+        MinimapRoot
+        root
+        ~{Pickable::IGNORE}
+        Children [
+            @minimap_panel()
+            --
+            Name("Minimap Caption")
+            MinimapCaption
+            Text
+            TextFont { font_size: FontSize::Px(CAPTION_FONT_SIZE) }
+            TextColor(CAPTION_COLOR)
+            ~{Pickable::IGNORE}
+        ]
+    });
+}
+
+/// The map's panel: its (empty) content and the player marker.
+fn minimap_panel() -> impl Scene {
+    let content = absolute(Rect::from_corners(Vec2::ZERO, MAP_INNER_SIZE));
+    bsn! {
+        Name("Minimap Panel")
+        Node {
+            width: Val::Px(MINIMAP_SIZE),
+            height: Val::Px(MINIMAP_SIZE),
+            border: {UiRect::all(Val::Px(MINIMAP_BORDER))},
+            border_radius: {BorderRadius::all(Val::Px(4.0))},
+            overflow: {Overflow::clip()},
+        }
+        BackgroundColor(PANEL_BACKGROUND)
+        ~{BorderColor::all(PANEL_BORDER)}
+        ~{Pickable::IGNORE}
+        Children [
+            Name("Minimap Content")
+            MinimapContent
+            content
+            ~{Pickable::IGNORE}
+            --
+            @player_marker()
+        ]
+    }
+}
+
+/// The player marker: a heading tick and a dot. Centered on the map area's top-left
+/// corner; `update_player_marker` moves it with its `UiTransform`, which also rotates it
+/// about its center.
+fn player_marker() -> impl Scene {
     let half_marker = MARKER_SIZE * 0.5;
     let half_dot = MARKER_DOT_SIZE * 0.5;
-    commands
-        .spawn((
-            Name::new("Minimap"),
-            MinimapRoot,
-            MINIMAP_CORNER.root_node(),
-            Pickable::IGNORE,
+    let node = absolute(Rect::from_center_half_size(
+        Vec2::ZERO,
+        Vec2::splat(half_marker),
+    ));
+    let heading = absolute(Rect::new(
+        half_marker - MARKER_TICK_WIDTH * 0.5,
+        0.0,
+        half_marker + MARKER_TICK_WIDTH * 0.5,
+        half_marker,
+    ));
+    let dot = Node {
+        border: UiRect::all(Val::Px(1.0)),
+        border_radius: BorderRadius::MAX,
+        ..absolute(Rect::from_center_half_size(
+            Vec2::splat(half_marker),
+            Vec2::splat(half_dot),
         ))
-        .with_children(|root| {
-            root.spawn((
-                Name::new("Minimap Panel"),
-                Node {
-                    width: Val::Px(MINIMAP_SIZE),
-                    height: Val::Px(MINIMAP_SIZE),
-                    border: UiRect::all(Val::Px(MINIMAP_BORDER)),
-                    border_radius: BorderRadius::all(Val::Px(4.0)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BackgroundColor(PANEL_BACKGROUND),
-                BorderColor::all(PANEL_BORDER),
-                Pickable::IGNORE,
-            ))
-            .with_children(|panel| {
-                panel.spawn((
-                    Name::new("Minimap Content"),
-                    MinimapContent,
-                    absolute(Rect::from_corners(Vec2::ZERO, MAP_INNER_SIZE)),
-                    Pickable::IGNORE,
-                ));
-                // Centered on the map area's top-left corner; `update_player_marker` moves
-                // it with its `UiTransform`, which also rotates it about its center.
-                panel
-                    .spawn((
-                        Name::new("Minimap Player"),
-                        MinimapMarker,
-                        absolute(Rect::from_center_half_size(
-                            Vec2::ZERO,
-                            Vec2::splat(half_marker),
-                        )),
-                        UiTransform::default(),
-                        Visibility::Hidden,
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|marker| {
-                        marker.spawn((
-                            Name::new("Minimap Player Heading"),
-                            absolute(Rect::new(
-                                half_marker - MARKER_TICK_WIDTH * 0.5,
-                                0.0,
-                                half_marker + MARKER_TICK_WIDTH * 0.5,
-                                half_marker,
-                            )),
-                            BackgroundColor(MARKER_COLOR),
-                            Pickable::IGNORE,
-                        ));
-                        marker.spawn((
-                            Name::new("Minimap Player Dot"),
-                            Node {
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::MAX,
-                                ..absolute(Rect::from_center_half_size(
-                                    Vec2::splat(half_marker),
-                                    Vec2::splat(half_dot),
-                                ))
-                            },
-                            BackgroundColor(MARKER_COLOR),
-                            BorderColor::all(MARKER_OUTLINE),
-                            Pickable::IGNORE,
-                        ));
-                    });
-            });
-            root.spawn((
-                Name::new("Minimap Caption"),
-                MinimapCaption,
-                Text::default(),
-                TextFont::from_font_size(CAPTION_FONT_SIZE),
-                TextColor(CAPTION_COLOR),
-                Pickable::IGNORE,
-            ));
-        });
+    };
+    bsn! {
+        Name("Minimap Player")
+        MinimapMarker
+        node
+        UiTransform
+        Visibility::Hidden
+        ~{Pickable::IGNORE}
+        Children [
+            Name("Minimap Player Heading")
+            heading
+            BackgroundColor(MARKER_COLOR)
+            ~{Pickable::IGNORE}
+            --
+            Name("Minimap Player Dot")
+            dot
+            BackgroundColor(MARKER_COLOR)
+            ~{BorderColor::all(MARKER_OUTLINE)}
+            ~{Pickable::IGNORE}
+        ]
+    }
 }
 
 /// Replaces the map's shapes and caption with those of the [`CurrentStation`], and stores
@@ -547,14 +557,12 @@ fn rebuild_minimap(
 ) {
     let layout = current.0.as_ref();
     let (projection, shapes) = minimap_shapes(layout, &settings, MAP_INNER_SIZE);
-    commands
-        .entity(*content)
-        .despawn_children()
-        .with_children(|content| {
-            for shape in shapes {
-                content.spawn(shape_node(shape));
-            }
-        });
+    commands.entity(*content).despawn_children();
+    for shape in shapes {
+        commands
+            .spawn_scene(shape_node(shape))
+            .insert(ChildOf(*content));
+    }
     commands.insert_resource(projection);
     caption.0 = match layout {
         Some(layout) => format!("Seed: {}", layout.seed),

@@ -13,7 +13,7 @@ use planetes_station_env::{Atmosphere, StationEnv};
 
 use crate::StationRoot;
 use crate::environment::{RoomLamp, RoomLightBase, StationPiece, atmosphere_light, tint_light};
-use crate::geometry::{Block, StationGeometry, Surface};
+use crate::geometry::{Block, RoomLight, StationGeometry, Surface};
 
 /// Shared materials of the station's geometry, one per [`Surface`], plus a lamp material
 /// per [`Atmosphere`] ([`Self::lamp`]).
@@ -185,32 +185,38 @@ fn mesh_size_key(size: Vec3) -> [u32; 3] {
 }
 
 /// Mesh, material and collider of one geometry piece, for a child of a static body.
-pub fn block_bundle(
+pub fn block_scene(
     block: Block,
     materials: &StationMaterials,
     block_meshes: &mut BlockMeshes,
     meshes: &mut Assets<Mesh>,
-) -> impl Bundle {
+) -> impl Scene + use<> {
     let size = block.size();
-    (
-        Collider::cuboid(size.x, size.y, size.z),
-        mesh_bundle(block, materials, block_meshes, meshes),
-    )
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let mesh = mesh_scene(block, materials, block_meshes, meshes);
+    bsn! {
+        collider
+        @{mesh}
+    }
 }
 
 /// Mesh and material of one geometry piece, without a collider.
-pub fn mesh_bundle(
+pub fn mesh_scene(
     block: Block,
     materials: &StationMaterials,
     block_meshes: &mut BlockMeshes,
     meshes: &mut Assets<Mesh>,
-) -> impl Bundle {
-    (
-        Name::new(block.surface.name()),
-        Mesh3d(block_meshes.get(block.size(), meshes)),
-        MeshMaterial3d(materials.get(block.surface)),
-        Transform::from_translation(block.center()),
-    )
+) -> impl Scene + use<> {
+    let name = Name::new(block.surface.name());
+    let mesh = block_meshes.get(block.size(), meshes);
+    let material = materials.get(block.surface);
+    let transform = Transform::from_translation(block.center());
+    bsn! {
+        name
+        Mesh3d(mesh)
+        MeshMaterial3d::<StandardMaterial>(material)
+        transform
+    }
 }
 
 /// Spawns `geometry` as a new [`StationRoot`]: one static body whose children are the
@@ -231,48 +237,65 @@ pub fn spawn_station(
     block_meshes: &mut BlockMeshes,
     meshes: &mut Assets<Mesh>,
 ) -> Entity {
+    let mut children: Vec<Box<dyn Scene>> = geometry
+        .blocks
+        .iter()
+        .map(|&block| -> Box<dyn Scene> {
+            Box::new(block_scene(block, materials, block_meshes, meshes))
+        })
+        .collect();
+    for (piece, light) in geometry.lights.iter().enumerate() {
+        let atmosphere = env
+            .and_then(|env| env.rooms.get(piece))
+            .map_or(Atmosphere::Pressurized, |room| room.atmosphere);
+        children.push(Box::new(room_light(piece, light, atmosphere)));
+        let lamp = mesh_scene(light.lamp, materials, block_meshes, meshes);
+        children.push(Box::new(room_lamp(piece, lamp, materials.lamp(atmosphere))));
+    }
     commands
-        .spawn((
-            Name::new("Station"),
-            StationRoot,
-            RigidBody::Static,
-            Transform::default(),
-            Visibility::default(),
-        ))
-        .with_children(|parent| {
-            for &block in &geometry.blocks {
-                parent.spawn(block_bundle(block, materials, block_meshes, meshes));
-            }
-            for (piece, light) in geometry.lights.iter().enumerate() {
-                let mut point = PointLight {
-                    intensity: light.intensity,
-                    range: light.range,
-                    shadow_maps_enabled: false,
-                    ..default()
-                };
-                let atmosphere = env
-                    .and_then(|env| env.rooms.get(piece))
-                    .map_or(Atmosphere::Pressurized, |room| room.atmosphere);
-                tint_light(&mut point, light.intensity, atmosphere);
-                parent.spawn((
-                    Name::new("Room Light"),
-                    point,
-                    StationPiece(piece),
-                    RoomLightBase {
-                        intensity: light.intensity,
-                    },
-                    Transform::from_translation(light.position),
-                ));
-                parent
-                    .spawn((
-                        mesh_bundle(light.lamp, materials, block_meshes, meshes),
-                        StationPiece(piece),
-                        RoomLamp,
-                    ))
-                    .insert(MeshMaterial3d(materials.lamp(atmosphere)));
-            }
+        .spawn_scene(bsn! {
+            Name("Station")
+            StationRoot
+            RigidBody::Static
+            Transform
+            Visibility
+            Children [ {children} ]
         })
         .id()
+}
+
+/// Room `piece`'s shadowless point light, tinted for its `atmosphere`.
+fn room_light(piece: usize, light: &RoomLight, atmosphere: Atmosphere) -> impl Scene + use<> {
+    let mut point = PointLight {
+        intensity: light.intensity,
+        range: light.range,
+        shadow_maps_enabled: false,
+        ..default()
+    };
+    tint_light(&mut point, light.intensity, atmosphere);
+    let piece = StationPiece(piece);
+    let base = RoomLightBase {
+        intensity: light.intensity,
+    };
+    let transform = Transform::from_translation(light.position);
+    bsn! {
+        Name("Room Light")
+        point
+        piece
+        base
+        transform
+    }
+}
+
+/// Room `piece`'s lamp panel (its `mesh`), in the lamp `material` of its atmosphere.
+fn room_lamp(piece: usize, mesh: impl Scene, material: Handle<StandardMaterial>) -> impl Scene {
+    let piece = StationPiece(piece);
+    bsn! {
+        @{mesh}
+        piece
+        RoomLamp
+        MeshMaterial3d::<StandardMaterial>(material)
+    }
 }
 
 #[cfg(test)]

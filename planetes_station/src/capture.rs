@@ -193,11 +193,11 @@ fn begin_startup_station(
         return;
     }
     if settings.generate_on_start {
-        commands.spawn((
-            Name::new("Generating station"),
-            StartupStation::WaitingForCatalogs,
-            CaptureHold,
-        ));
+        commands.spawn_scene(bsn! {
+            Name("Generating station")
+            ~{StartupStation::WaitingForCatalogs}
+            CaptureHold
+        });
     }
 }
 

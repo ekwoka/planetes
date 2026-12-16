@@ -45,19 +45,19 @@ pub struct HudRoot;
 #[derive(Component, Default, Clone, Copy, Debug)]
 pub struct HudStats;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct HealthText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct HealthBar;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct CountdownText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct EncumbranceText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct NoticeText;
 
 fn spawn_hud(mut commands: Commands) {
@@ -67,29 +67,37 @@ fn spawn_hud(mut commands: Commands) {
     } else {
         "[G] stow  |  [Tab] inventory  |  Drop loot in the CARGO HOLD  |  [F] at the console to leave  |  [C] O2 canister"
     };
-    let mut hud = commands.spawn((HudRoot, ui::hud_overlay("HUD")));
-    // Hidden until playing (see `show_hud`).
-    hud.entry::<Node>()
-        .and_modify(|mut node| node.display = Display::None);
-    hud.with_children(|hud| {
-        hud.spawn((HudStats, ui::column(4.0)))
-            .with_children(|stats| {
-                stats.spawn((HealthText, ui::text("HEALTH", ui::font::BODY, ui::TEXT)));
-                stats.spawn((
-                    HealthBar,
-                    ui::meter(BAR_SIZE, ui::Meter::new(1.0, ui::GOOD)),
-                ));
-                stats.spawn((EncumbranceText, ui::text("", ui::font::BODY, ui::TEXT)));
-            });
-        hud.spawn(Node {
-            align_items: AlignItems::Center,
-            ..ui::column(6.0)
-        })
-        .with_children(|bottom| {
-            bottom.spawn((NoticeText, ui::text("", ui::font::HEADING, ui::ACCENT)));
-            bottom.spawn((CountdownText, ui::text("", ui::font::CALLOUT, ui::GOOD)));
-            bottom.spawn(ui::text(hint, ui::font::LIST, ui::DIM));
-        });
+    commands.spawn_scene(bsn! {
+        HudRoot
+        @ui::hud_overlay("HUD")
+        // Hidden until playing (see `show_hud`).
+        Node { display: Display::None }
+        Children [
+            HudStats
+            @ui::column(4.0)
+            Children [
+                HealthText
+                @ui::text("HEALTH", ui::font::BODY, ui::TEXT)
+                --
+                HealthBar
+                @ui::meter(BAR_SIZE, ui::Meter::new(1.0, ui::GOOD))
+                --
+                EncumbranceText
+                @ui::text("", ui::font::BODY, ui::TEXT)
+            ]
+            --
+            @ui::column(6.0)
+            Node { align_items: AlignItems::Center }
+            Children [
+                NoticeText
+                @ui::text("", ui::font::HEADING, ui::ACCENT)
+                --
+                CountdownText
+                @ui::text("", ui::font::CALLOUT, ui::GOOD)
+                --
+                @ui::text(hint, ui::font::LIST, ui::DIM)
+            ]
+        ]
     });
 }
 
@@ -158,19 +166,18 @@ fn update_notice(notice: Res<HudNotice>, mut texts: Query<&mut Text, With<Notice
 }
 
 fn spawn_death_screen(mut commands: Commands) {
-    commands
-        .spawn((
-            DespawnOnExit(RunState::Dead),
-            ui::screen("Death Screen", Color::srgba(0.35, 0.0, 0.0, 0.55)),
-        ))
-        .with_children(|screen| {
-            screen.spawn(ui::text("SIGNAL LOST", ui::font::HEADLINE, ui::BAD));
-            screen.spawn(ui::text(
-                "Everything you carried stays here.",
-                ui::font::EMPHASIS,
-                ui::TEXT,
-            ));
-        });
+    commands.spawn_scene(bsn! {
+        DespawnOnExit::<RunState>(RunState::Dead)
+        @ui::screen("Death Screen", Color::srgba(0.35, 0.0, 0.0, 0.55))
+        Children [
+            @ui::screen_content()
+            Children [
+                @ui::text("SIGNAL LOST", ui::font::HEADLINE, ui::BAD)
+                --
+                @ui::text("Everything you carried stays here.", ui::font::EMPHASIS, ui::TEXT)
+            ]
+        ]
+    });
 }
 
 /// The carried mass and how it slows the player (see [`inventory::encumbrance`]).

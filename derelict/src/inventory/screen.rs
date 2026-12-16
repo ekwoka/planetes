@@ -4,7 +4,7 @@
 //! # The screen
 //!
 //! Tab opens it while playing (and Tab or Esc closes it): a dimmed overlay over the world
-//! with the loadout ([`spawn_loadout`]), the carried mass and the controls. While it is
+//! with the loadout ([`loadout`](super::view::loadout)), the carried mass and the controls. While it is
 //! open [`InventoryOpen`] keeps the cursor free and player input off (the run's cursor gate
 //! reads it, see [`run`](crate::run)); the world keeps going behind it, so opening it
 //! mid-station is a risk, not a pause. It closes by itself when the run stops being played.
@@ -44,7 +44,7 @@ use super::moves::{
     take_out,
 };
 use super::stow::{drop_transform, item_name, spawn_taken};
-use super::view::{DropTarget, InventoryPanel, ItemBlock, RUN_CELL, spawn_loadout};
+use super::view::{self, DropTarget, InventoryPanel, ItemBlock, RUN_CELL};
 use crate::catalog::Catalog;
 use crate::loadout::PlayerLoadout;
 use crate::profile::Profile;
@@ -89,6 +89,7 @@ pub struct Drag {
     /// Where it was, to tell a drop on the same spot from a move.
     pub pos: UVec2,
     pub was_rotated: bool,
+    /// Drawn size (in logical px) of one cell, at the menu's fitted scale: the ghost's.
     pub cell_px: f32,
 }
 
@@ -235,42 +236,70 @@ fn spawn_screen(
     loadout: &PlayerLoadout,
     encumbrance: Option<&Encumbrance>,
 ) {
+    commands.spawn_scene(screen(catalog, settings, loadout, encumbrance));
+}
+
+/// The inventory modal: the loadout's panel and the notice line under it.
+fn screen(
+    catalog: &ItemCatalog,
+    settings: &EncumbranceSettings,
+    loadout: &PlayerLoadout,
+    encumbrance: Option<&Encumbrance>,
+) -> impl Scene + use<> {
     let mass = encumbrance.map_or_else(|| loadout.total_mass(catalog), |e| e.mass);
     let status = settings.status(mass);
-    commands
-        .spawn((InventoryScreen, ui::modal_backdrop("Inventory")))
-        .with_children(|screen| {
-            screen
-                .spawn((InventoryPanel, ui::modal_panel()))
-                .with_children(|panel| {
-                    panel.spawn(ui::row()).with_children(|title| {
-                        title.spawn(ui::text("INVENTORY", ui::font::TITLE, ui::TEXT));
-                        title.spawn(ui::text(
-                            format!(
-                                "{}  {}  |  {} cr",
-                                ui::kg(mass),
-                                status.word(),
-                                loadout.total_value(catalog)
-                            ),
-                            ui::font::EMPHASIS,
-                            ui::ACCENT,
-                        ));
-                    });
-                    spawn_loadout(panel, catalog, loadout, RUN_CELL);
-                    panel.spawn(ui::text(
-                        "Drag to move  |  [R] turn while dragging  |  Shift+drag: half a stack\n\
-                         Drag off the panel or [X]: drop  |  [H] split  |  [E] equip  |  [Tab] close",
-                        ui::font::SMALL,
-                        ui::DIM,
-                    ));
-                });
-            screen.spawn((NoticeLine, ui::text("", ui::font::EMPHASIS, ui::ACCENT)));
-        });
+    let summary = format!(
+        "{}  {}  |  {} cr",
+        ui::kg(mass),
+        status.word(),
+        loadout.total_value(catalog)
+    );
+    let loadout = view::loadout(catalog, loadout, RUN_CELL);
+    bsn! {
+        InventoryScreen
+        @ui::modal_backdrop("Inventory")
+        Children [
+            @ui::screen_content()
+            Children [
+                InventoryPanel
+                @ui::modal_panel()
+                Children [
+                    @title(summary)
+                    --
+                    @{loadout}
+                    --
+                    @ui::text(CONTROLS, ui::font::SMALL, ui::DIM)
+                ]
+                --
+                NoticeLine
+                @ui::text("", ui::font::EMPHASIS, ui::ACCENT)
+            ]
+        ]
+    }
+}
+
+/// The controls, under the loadout.
+const CONTROLS: &str = "Drag to move  |  [R] turn while dragging  |  Shift+drag: half a stack\n\
+                        Drag off the panel or [X]: drop  |  [H] split  |  [E] equip  |  [Tab] close";
+
+/// The screen's title row: INVENTORY and the mass, status and value `summary`.
+fn title(summary: String) -> impl Scene {
+    bsn! {
+        @ui::row()
+        Children [
+            @ui::text("INVENTORY", ui::font::TITLE, ui::TEXT)
+            --
+            @ui::text(summary, ui::font::EMPHASIS, ui::ACCENT)
+        ]
+    }
 }
 
 /// Spawns the (hidden) drag ghost once.
 pub fn spawn_ghost(mut commands: Commands) {
-    commands.spawn((DragGhost, ui::drag_ghost("Drag Ghost")));
+    commands.spawn_scene(bsn! {
+        DragGhost
+        @ui::drag_ghost("Drag Ghost")
+    });
 }
 
 /// Which host the pointer works for now, if any.
@@ -340,7 +369,9 @@ pub fn handle_pointer(
                 grab: cell_at(n, block.cells),
                 pos: block.pos,
                 was_rotated: block.rotated,
-                cell_px: block.cell_px,
+                // Drawn size: the menu may be scaled down to fit the window
+                // (`ui::FitToWindow`), and the ghost follows the cursor at that size.
+                cell_px: block.cell_px * transform.to_scale_angle_translation().0.x,
             });
         } else if keys.just_pressed(KeyCode::KeyX) && host == Host::Run {
             actions.write(InventoryAction::Drop {

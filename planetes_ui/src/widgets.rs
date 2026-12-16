@@ -1,28 +1,42 @@
-//! Bundles for the building blocks of the game's screens.
+//! Scenes for the building blocks of the game's screens.
 //!
-//! Each widget is a function returning a bundle: spawn it, add a marker or children.
-//! Layout-only containers ([`row`], [`column`], [`cluster`]) and the `*_node()` functions
-//! return a [`Node`], to spread into one that changes a field or two:
-//! `ui::card(Node { margin: .., ..ui::card_node() })`.
+//! Each widget is a function returning a [`Scene`]: include it in a [`bsn!`] with `@`,
+//! then patch it and give it children. A patch changes only the fields it names, so a
+//! widget's layout is tweaked in place:
+//!
+//! ```ignore
+//! commands.spawn_scene(bsn! {
+//!     @ui::card()
+//!     Node { margin: {UiRect::top(px(8))} }
+//!     Children [
+//!         @ui::text("Copper Wire", ui::font::LIST, ui::TEXT)
+//!         --
+//!         @ui::small_button("+", ui::GOOD)
+//!         on(ui::write_on_click(Action::Add))
+//!     ]
+//! });
+//! ```
 //!
 //! Text is never pickable: it would take the pointer from the button or line under it
 //! (and hovering it would un-hover that).
 
 use bevy::prelude::*;
 
+use crate::fit::FitToWindow;
 use crate::interaction::HoverTint;
 use crate::theme::{self, font, z};
 
 // Text.
 
 /// A text node: `value` in `size` (see [`font`]) and `color`.
-pub fn text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(value),
-        TextFont::from_font_size(size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
+pub fn text(value: impl Into<String>, size: f32, color: Color) -> impl Scene {
+    let text = Text::new(value);
+    bsn! {
+        text
+        TextFont { font_size: FontSize::Px(size) }
+        TextColor(color)
+        ~{Pickable::IGNORE}
+    }
 }
 
 /// Sets `text` to `value` if it differs, so change detection only fires on a change.
@@ -32,264 +46,240 @@ pub fn set_text(text: &mut Text, value: &str) {
     }
 }
 
-/// A node `top` px below the previous sibling, to put with a widget that has no
-/// [`Node`] of its own (text): `(ui::text(..), ui::gap_above(8.0))`.
-pub fn gap_above(top: f32) -> Node {
-    Node {
-        margin: UiRect::top(px(top)),
-        ..default()
+// Screens and overlays.
+
+/// A full-screen panel over everything in-world. Give it one [`screen_content`] child for
+/// its contents, which keeps them inside the window.
+pub fn screen(name: &'static str, background: Color) -> impl Scene {
+    bsn! {
+        Name(name)
+        Node {
+            width: {percent(100)},
+            height: {percent(100)},
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            padding: {UiRect::all(px(32))},
+        }
+        BackgroundColor(background)
+        GlobalZIndex({z::SCREEN})
     }
 }
 
-// Screens and overlays.
-
-/// A full-screen panel, its contents in a centered column, over everything in-world.
-pub fn screen(name: &'static str, background: Color) -> impl Bundle {
-    (
-        Name::new(name),
+/// A [`screen`]'s (or [`modal_backdrop`]'s) contents: a centered column, scaled down to fit
+/// the window ([`FitToWindow`]).
+pub fn screen_content() -> impl Scene {
+    bsn! {
         Node {
-            width: percent(100),
-            height: percent(100),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            row_gap: px(14),
-            padding: UiRect::all(px(32)),
-            ..default()
-        },
-        BackgroundColor(background),
-        GlobalZIndex(z::SCREEN),
-    )
+            row_gap: {px(14)},
+            flex_shrink: 0.0,
+        }
+        FitToWindow
+    }
 }
 
-/// A modal: a [`screen`] dimming the world behind a [`modal_panel`].
-pub fn modal_backdrop(name: &'static str) -> impl Bundle {
-    (
-        Name::new(name),
-        Node {
-            width: percent(100),
-            height: percent(100),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            row_gap: px(10),
-            ..default()
-        },
-        BackgroundColor(theme::SCRIM),
-        GlobalZIndex(z::SCREEN),
-    )
+/// A modal: a [`screen`] dimming the world behind it. Like a screen's, its contents go in
+/// one [`screen_content`] (a [`modal_panel`] and anything under it), which keeps them
+/// inside the window.
+pub fn modal_backdrop(name: &'static str) -> impl Scene {
+    bsn! {
+        @screen(name, theme::SCRIM)
+        Node { padding: {UiRect::axes(px(24), px(32))} }
+    }
 }
 
 /// The bordered panel of a modal.
-pub fn modal_panel() -> impl Bundle {
-    (
+pub fn modal_panel() -> impl Scene {
+    bsn! {
+        @column(10.0)
         Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            padding: UiRect::all(px(20)),
-            border: UiRect::all(px(1)),
-            ..default()
-        },
-        BackgroundColor(theme::MODAL_BACKGROUND),
-        BorderColor::all(theme::MODAL_BORDER),
-    )
+            padding: {UiRect::all(px(20))},
+            border: {UiRect::all(px(1))},
+        }
+        BackgroundColor({theme::MODAL_BACKGROUND})
+        ~{BorderColor::all(theme::MODAL_BORDER)}
+    }
 }
 
 /// The in-play HUD's root: the whole screen, its children spread from top to bottom,
 /// letting the pointer through.
-pub fn hud_overlay(name: &'static str) -> impl Bundle {
-    (
-        Name::new(name),
+pub fn hud_overlay(name: &'static str) -> impl Scene {
+    bsn! {
+        Name(name)
         Node {
-            width: percent(100),
-            height: percent(100),
+            width: {percent(100)},
+            height: {percent(100)},
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
-            padding: UiRect::all(px(18)),
-            ..default()
-        },
-        GlobalZIndex(z::HUD),
-        Pickable::IGNORE,
-    )
+            padding: {UiRect::all(px(18))},
+        }
+        GlobalZIndex({z::HUD})
+        ~{Pickable::IGNORE}
+    }
 }
 
 /// A centered column across the screen, `top` from its top: HUD callouts over the
 /// crosshair (the O2 warning, cut progress). Lets the pointer through.
-pub fn banner(name: &'static str, top: Val) -> impl Bundle {
-    (
-        Name::new(name),
+pub fn banner(name: &'static str, top: Val) -> impl Scene {
+    bsn! {
+        Name(name)
         Node {
             position_type: PositionType::Absolute,
-            top,
-            left: px(0),
-            right: px(0),
+            top: top,
+            left: {px(0)},
+            right: {px(0)},
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(4),
-            ..default()
-        },
-        Pickable::IGNORE,
-    )
+            row_gap: {px(4)},
+        }
+        ~{Pickable::IGNORE}
+    }
 }
 
 /// A dark rounded pill, for text floating over the world.
-pub fn pill_node() -> Node {
-    Node {
-        padding: UiRect::axes(px(10), px(4)),
-        border_radius: BorderRadius::all(px(8)),
-        ..default()
+pub fn pill() -> impl Scene {
+    bsn! {
+        Node {
+            padding: {UiRect::axes(px(10), px(4))},
+            border_radius: {BorderRadius::all(px(8))},
+        }
+        BackgroundColor({theme::PILL_BACKGROUND})
     }
 }
 
 // Containers.
 
-/// A section box's layout: a padded column.
-pub fn section_node() -> Node {
-    Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: px(4),
-        padding: UiRect::all(px(14)),
-        ..default()
-    }
-}
-
-/// A section box `min_width` px wide or more, for a part of a panel.
-pub fn section(min_width: f32) -> impl Bundle {
-    surface(
+/// Children stacked, `gap` px apart.
+pub fn column(gap: f32) -> impl Scene {
+    bsn! {
         Node {
-            min_width: px(min_width),
-            ..section_node()
-        },
-        theme::SECTION_BACKGROUND,
-    )
-}
-
-/// A card's layout: a row with its ends apart, a little padding and space above.
-pub fn card_node() -> Node {
-    Node {
-        margin: UiRect::top(px(4)),
-        padding: UiRect::axes(px(6), px(3)),
-        ..row()
-    }
-}
-
-/// A card: one line item (an offer, a quote line) in a section, laid out by `node`.
-pub fn card(node: Node) -> impl Bundle {
-    surface(node, theme::CARD_BACKGROUND)
-}
-
-/// `node` filled with `color`.
-pub fn surface(node: Node, color: Color) -> impl Bundle {
-    (node, BackgroundColor(color))
-}
-
-/// A row with its children spread to both ends: a name and a value.
-pub fn row() -> Node {
-    Node {
-        flex_direction: FlexDirection::Row,
-        justify_content: JustifyContent::SpaceBetween,
-        column_gap: px(24),
-        ..default()
+            flex_direction: FlexDirection::Column,
+            row_gap: {px(gap)},
+        }
     }
 }
 
 /// Children side by side, `gap` px apart, centered vertically: a value and its button.
-pub fn cluster(gap: f32) -> Node {
-    Node {
-        flex_direction: FlexDirection::Row,
-        column_gap: px(gap),
-        align_items: AlignItems::Center,
-        ..default()
+pub fn cluster(gap: f32) -> impl Scene {
+    bsn! {
+        Node {
+            flex_direction: FlexDirection::Row,
+            column_gap: {px(gap)},
+            align_items: AlignItems::Center,
+        }
     }
 }
 
-/// Children stacked, `gap` px apart.
-pub fn column(gap: f32) -> Node {
-    Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: px(gap),
-        ..default()
+/// A row with its children spread to both ends: a name and a value.
+pub fn row() -> impl Scene {
+    bsn! {
+        Node {
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            column_gap: {px(24)},
+        }
+    }
+}
+
+/// A section box: a padded column for a part of a panel. Patch its `Node` for a size.
+pub fn section() -> impl Scene {
+    bsn! {
+        @column(4.0)
+        Node { padding: {UiRect::all(px(14))} }
+        BackgroundColor({theme::SECTION_BACKGROUND})
+    }
+}
+
+/// A card: one line item (an offer, a quote line) in a section, a [`row`] with a little
+/// padding and space above.
+pub fn card() -> impl Scene {
+    bsn! {
+        @row()
+        Node {
+            margin: {UiRect::top(px(4))},
+            padding: {UiRect::axes(px(6), px(3))},
+        }
+        BackgroundColor({theme::CARD_BACKGROUND})
     }
 }
 
 /// An outline over the whole of its parent (which must be a node), with a `fill`: marks a
 /// selected thing. Its children sit at the bottom left.
-pub fn outline_overlay(fill: Color, border: Color) -> impl Bundle {
-    (
+pub fn outline_overlay(fill: Color, border: Color) -> impl Scene {
+    bsn! {
         Node {
             position_type: PositionType::Absolute,
-            left: px(0),
-            top: px(0),
-            width: percent(100),
-            height: percent(100),
-            border: UiRect::all(px(2)),
+            left: {px(0)},
+            top: {px(0)},
+            width: {percent(100)},
+            height: {percent(100)},
+            border: {UiRect::all(px(2))},
             justify_content: JustifyContent::FlexStart,
             align_items: AlignItems::FlexEnd,
-            ..default()
-        },
-        BackgroundColor(fill),
-        BorderColor::all(border),
-        Pickable::IGNORE,
-    )
+        }
+        BackgroundColor(fill)
+        ~{BorderColor::all(border)}
+        ~{Pickable::IGNORE}
+    }
 }
 
 /// A box that follows the pointer while dragging: hidden (`Display::None`) until the
 /// caller positions and shows it, with one text child for what is dragged.
-pub fn drag_ghost(name: &'static str) -> impl Bundle {
-    (
-        Name::new(name),
+pub fn drag_ghost(name: &'static str) -> impl Scene {
+    bsn! {
+        Name(name)
         Node {
             position_type: PositionType::Absolute,
             display: Display::None,
-            border: UiRect::all(px(2)),
-            padding: UiRect::all(px(3)),
-            ..default()
-        },
-        BackgroundColor(theme::DRAG_FILL),
-        BorderColor::all(theme::ACCENT),
-        GlobalZIndex(z::DRAG),
-        Pickable::IGNORE,
-        children![text("", font::SMALL, theme::TEXT)],
-    )
+            border: {UiRect::all(px(2))},
+            padding: {UiRect::all(px(3))},
+        }
+        BackgroundColor({theme::DRAG_FILL})
+        ~{BorderColor::all(theme::ACCENT)}
+        GlobalZIndex({z::DRAG})
+        ~{Pickable::IGNORE}
+        Children [ @text("", font::SMALL, theme::TEXT) ]
+    }
 }
 
-// Controls. Each lights up on hover by itself (`HoverTint`); observe `PointerClick` on it
-// (or use `write_on_click`) for what it does.
+// Controls. Each lights up on hover by itself (`HoverTint`); add `on(...)` for what a
+// click does (or `on(write_on_click(..))`).
 
 /// A primary button: a screen's main action (DEPLOY, CONTINUE, SELL).
-pub fn button(label: impl Into<String>) -> impl Bundle {
+pub fn button(label: impl Into<String>) -> impl Scene {
     let label = label.into();
-    (
-        Name::new(format!("Button: {label}")),
+    let name = Name::new(format!("Button: {label}"));
+    bsn! {
+        name
         Node {
-            padding: UiRect::axes(px(28), px(10)),
-            border: UiRect::all(px(2)),
-            margin: UiRect::top(px(10)),
-            ..default()
-        },
-        BorderColor::all(theme::BUTTON_BORDER),
-        HoverTint::new(theme::BUTTON_IDLE, theme::BUTTON_HOVER),
-        children![text(label, font::BUTTON, theme::TEXT)],
-    )
+            padding: {UiRect::axes(px(28), px(10))},
+            border: {UiRect::all(px(2))},
+            margin: {UiRect::top(px(10))},
+        }
+        ~{BorderColor::all(theme::BUTTON_BORDER)}
+        ~{HoverTint::new(theme::BUTTON_IDLE, theme::BUTTON_HOVER)}
+        Children [ @text(label, font::BUTTON, theme::TEXT) ]
+    }
 }
 
 /// A small inline text button (`+`, `clear`, `BUY`), its label in `color`.
-pub fn small_button(label: impl Into<String>, color: Color) -> impl Bundle {
+pub fn small_button(label: impl Into<String>, color: Color) -> impl Scene {
     let label = label.into();
-    (
-        Name::new(format!("Button: {label}")),
-        Node {
-            padding: UiRect::axes(px(6), px(1)),
-            ..default()
-        },
-        HoverTint::new(theme::SMALL_BUTTON_IDLE, theme::SMALL_BUTTON_HOVER),
-        children![text(label, font::SMALL, color)],
-    )
+    let name = Name::new(format!("Button: {label}"));
+    bsn! {
+        name
+        Node { padding: {UiRect::axes(px(6), px(1))} }
+        ~{HoverTint::new(theme::SMALL_BUTTON_IDLE, theme::SMALL_BUTTON_HOVER)}
+        Children [ @text(label, font::SMALL, color) ]
+    }
 }
 
 /// A tab of a tab row ([`cluster`]): underlined while `active`, lit on hover while not.
-pub fn tab(label: impl Into<String>, active: bool) -> impl Bundle {
+pub fn tab(label: impl Into<String>, active: bool) -> impl Scene {
     let label = label.into();
+    let name = Name::new(format!("Tab: {label}"));
     let (tint, underline, color) = if active {
         (
             HoverTint::new(theme::TAB_ACTIVE, theme::TAB_ACTIVE),
@@ -303,15 +293,53 @@ pub fn tab(label: impl Into<String>, active: bool) -> impl Bundle {
             theme::DIM,
         )
     };
-    (
-        Name::new(format!("Tab: {label}")),
+    bsn! {
+        name
         Node {
-            padding: UiRect::axes(px(14), px(4)),
-            border: UiRect::bottom(px(2)),
-            ..default()
-        },
-        BorderColor::all(underline),
-        tint,
-        children![text(label, font::BODY, color)],
-    )
+            padding: {UiRect::axes(px(14), px(4))},
+            border: {UiRect::bottom(px(2))},
+        }
+        ~{BorderColor::all(underline)}
+        tint
+        Children [ @text(label, font::BODY, color) ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_patch_changes_only_the_fields_it_names() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::scene::ScenePlugin,
+        ));
+        let card = app
+            .world_mut()
+            .spawn_scene(bsn! {
+                @card()
+                Node { width: {px(120)} }
+                Children [ @text("hi", font::LIST, theme::TEXT) ]
+            })
+            .expect("card")
+            .id();
+        let node = app.world().get::<Node>(card).unwrap();
+        assert_eq!(node.width, px(120));
+        assert_eq!(node.padding, UiRect::axes(px(6), px(3)));
+        assert_eq!(node.justify_content, JustifyContent::SpaceBetween);
+        assert_eq!(
+            app.world().get::<BackgroundColor>(card).unwrap().0,
+            theme::CARD_BACKGROUND
+        );
+        let label = app.world().get::<Children>(card).unwrap()[0];
+        assert_eq!(app.world().get::<Text>(label).unwrap().0, "hi");
+        assert_eq!(
+            app.world().get::<TextFont>(label).unwrap().font_size,
+            FontSize::Px(font::LIST)
+        );
+        assert_eq!(app.world().get::<Pickable>(label), Some(&Pickable::IGNORE));
+    }
 }

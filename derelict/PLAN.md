@@ -93,6 +93,7 @@ Rules, matching `planetes_station_gen`:
                                  ▲                ▲                     ▲
  ┌──────────────── bevy ─────────┼────────────────┼─────────────────────┼──────────────────────────┐
  │                               │                │                     │                          │
+ │  planetes_ui (theme, widgets, meters, labels, interaction prompt)                               │
  │  planetes_props ──────────────┘ (item → prop)  │                     │                          │
  │  planetes_station (gray-box builder) ──────────┴─────────────────────┘                          │
  │  planetes_vitals (O2 / health / suit, atmosphere volumes)                                       │
@@ -181,7 +182,19 @@ Physical props and holding.
 - Moves `props.rs`, `hold.rs`, `push_limit.rs`, `pickup.rs`, `pickup_target.rs` and `labels.rs` (the label part) out of the sandbox.
 - `ItemKind`/`HeavyKind` become **data**: `PropShape` (parts list) keyed by name. `ItemDef.prop` points at one, so adding an item is a RON edit.
 - A `WorldItem(ItemInstance)` component sits on any physical prop that *is* an item. Heavy non-item props (pallets, pillars) remain plain `HeavyProp`s.
+- **Targeting, one ray per kind:** `Lookable` → `LookTarget` → `show_labels` (floating labels); `Interactable { reach, enabled }` → `InteractTarget` → the on-screen prompt and an `Interacted` event on `Interact` (F). A thing the player reads gets `Lookable` and a label; a thing the player uses gets `Interactable`, an `InteractPrompt` and an `Interacted` observer. No game code casts its own targeting ray. ✅ Built.
 - **Out of bounds:** inventory, stowing. That belongs in `derelict`, which is the only place that knows about both the grid and the world.
+
+#### `planetes_ui` (new, extracted from `derelict::ui` and `planetes_props::labels`)
+The game's shared UI: one place for how it looks and behaves. ✅ Built.
+
+- `theme`: the palette (`TEXT`, `DIM`, `GOOD`, `BAD`, `ACCENT`, surfaces, control colors), named font sizes (`font::*`) and the stacking order (`z::*`).
+- `widgets`: bundles for screens, modals, the HUD overlay, banners, sections, cards, rows/columns/clusters, text, buttons, small buttons, tabs, the selection outline and the drag ghost. Gameplay code builds from these instead of raw `bevy_ui` nodes, so a style change lands everywhere.
+- `interaction`: `HoverTint` (hover look wired by the plugin) and `write_on_click(msg)`.
+- `meter`: bars driven by a `Meter { fraction, color }` value (health, O2, cut progress).
+- `labels`: `FloatingLabel`s anchored to world entities, through the `UICamera`.
+- `prompt`: the on-screen `InteractPrompt` (a pill just below-right of the crosshair) for the `PromptFocus` entity. It only draws; targeting is `planetes_props`'.
+- **Out of bounds:** what is targeted, game state, physics.
 
 #### `planetes_station` (extracted from `src/station.rs`)
 The gray-box station builder.
@@ -301,7 +314,7 @@ PLANETES_CAPTURE=derelict/docs/screenshots/hub-loadout.png cargo run -p derelict
 How it works (details in the `derelict` module docs):
 
 - **States** (`run.rs`): `Hub → Deploying → InRun ⇄ Extracting → Results → Hub`, and `InRun → Dead → Results`. Deploying picks the run seed (`PLANETES_SEED` if set, else random), regenerates the station with it, and replaces the player with a fresh one on the pad carrying the free kit. It waits for the room and item catalogs to finish loading first (a failed one falls back to the embedded catalog, with a warning), so a deploy at startup uses the RON assets. DERELICT opts out of `planetes_station`'s startup generation (`NoStartupStation`); a deploy holds capture shots (`CaptureHold`) until its loot has settled. Vitals run in `InRun` and `Extracting` (the air can run out during the countdown; the ship refills it), not in the hub or results. Death wins: the countdown doesn't bank on a frame the player died. Every `Update` system that changes the loadout (the inventory screen's actions, number keys, the canister key, the hands sync, the dev keys) runs after the banking (`run::BankRun`), so a drop in the countdown's last frame finds the loadout already banked and changes nothing, instead of taking the item out before its prop exists. The cursor is captured in `InRun`/`Extracting` only. `DERELICT_AUTODEPLOY=1` skips the hub at startup (captures, quick tests).
-- **Ship** (`ship.rs`): a gray-box cabin on the back of the pad, open toward the entrance; the player spawns inside. The hold is a marked area of the cabin floor (green floor, glowing outline, an always-visible "CARGO HOLD" label that doubles as a way back). The console (F) starts a 5 s launch countdown; F again or stepping out of the cabin cancels it. On launch everything whose body center is in the hold, the whole loadout and a prop held aboard are banked. "In the hold"/"aboard" are point-in-box tests in the ship's frame; the hold's avian `Sensor` is on no collision layer, so pickup and console rays aren't stopped by it.
+- **Ship** (`ship.rs`): a gray-box cabin on the back of the pad, open toward the entrance; the player spawns inside. The hold is a marked area of the cabin floor (green floor, glowing outline, an always-visible "CARGO HOLD" label that doubles as a way back). The console (a desk with a glowing launch panel and a light, `Interactable` within 5 m while playing) starts a 5 s launch countdown on F, with the on-screen prompt "Leave station [F]"; F again ("Cancel launch [F]") or stepping out of the cabin cancels it. On launch everything whose body center is in the hold, the whole loadout and a prop held aboard are banked. "In the hold"/"aboard" are point-in-box tests in the ship's frame; the hold's avian `Sensor` is on no collision layer, so pickup and console rays aren't stopped by it.
 - **Kit** (`loadout.rs`): `PlayerLoadout(Loadout)` on the player. Every deploy: empty pockets, a scanner on the first tool belt slot (hands stay free for props), one O2 canister in the pockets. Kit uids come from the run seed with their own salt. The kit is a **loaner** (resolved in D6): its items carry `ItemState::loaner`, and `Profile::finish_run` sets loaners aside before banking or losing anything (Results lists them, dimmed, as "returned to ship", out of both totals), so the kit is "you always start with a scanner and a canister", never a free item or credit source, and never takes stash space from the player's own loot (see D6).
 - **Bulk storage** (`profile.rs`): hand-carry-only items (no grid `size`: server rack, reactor core) can't go in the stash grid, so they go to `Profile::bulk`, an unlimited list. Grid items the stash has no room for overflow there too, so an extraction never loses anything; a grid item in bulk (overflow, or a purchase made with a full stash) has a **to stash** button on its bulk line (`Profile::bulk_to_stash`: tops up stacks, then a free spot, all or nothing; refused with a notice if the stash has no room), so bulk is never a dead end. Unknown item ids also land in bulk.
 - **Profile**: `Profile { credits, stash, bulk, market, runs_completed, deaths }` as RON at `$PLANETES_PROFILE`, else `<data dir>/planetes/derelict/profile.ron` (macOS `~/Library/Application Support`, Windows `%APPDATA%`, else `$XDG_DATA_HOME` or `~/.local/share`). Saved whenever it changes (today: as Results is entered), through a uniquely named temp file that is `sync_all`ed and then renamed over it. A corrupt file (read, but not a profile) is moved to `profile.ron.bak.<unix secs>` (never over an existing backup) and a fresh profile started, with a warning; a file that can't be read at all (permissions, ...) is left alone, and the session plays on an in-memory profile without saving; so does a corrupt file whose backup rename fails (it is the only copy, so an error is logged and nothing overwrites it). A capture (`planetes_capture`'s `CaptureRunner`) without `PLANETES_PROFILE` uses an in-memory profile, so it never touches the real save. `runs_completed` counts every finished run (extracted or not), as the market's per-run tick does; the market ticks once per run, seeded by the run seed.
@@ -429,7 +442,72 @@ DERELICT_DEBUG_INVENTORY=vendor PLANETES_CAPTURE=derelict/docs/screenshots/vendo
 DERELICT_DEBUG_INVENTORY=market PLANETES_CAPTURE=derelict/docs/screenshots/market.png cargo run -p derelict
 ```
 
-### Later (planned, not in the slice)
+## Refinement (D7–D12)
+
+D0–D6 make the loop work. These milestones make it **feel** good: every step below is about the player understanding what is happening, wanting to go back in, and the numbers holding up over many runs. Same rules as before: each is playable on its own, later ones only add, and pure logic goes in pure crates.
+
+Order: D7 first (every later milestone adds prompts, HUD lines or screens through it). D8 and D9 can run in parallel. D10 needs D9's run log. D11 and D12 are independent of each other.
+
+### D7: Readability & interaction
+The player should never wonder what they can do, what they are looking at, or why something happened.
+
+- [x] `planetes_ui`: the shared theme and widgets; every DERELICT screen and HUD element built from them.
+- [x] Entities are spawned as BSN scenes (`bsn!` + `spawn_scene`): `planetes_ui` widgets are scene functions that screens include and patch (`@ui::card() Node { .. }`), click handlers are `on(..)` in the scene, and world objects (ship, station, props) are scene functions too.
+- [x] On-screen interaction prompt instead of floating "use" labels, so it can't drift out of view up close.
+- [x] One targeting ray per kind: `Lookable` (labels) and `Interactable` (prompt + `Interacted`). The station button and ship console moved onto it.
+- [x] The ship console is easy to find: a bigger desk, a glowing launch panel at eye level, a light.
+- [x] Menus stay inside the window: `planetes_ui::FitToWindow` scales a screen's or modal's contents down (never up) and centers them, so the hub, inventory and results fit at 1280×720 and smaller. Drag and drop follows the scale.
+- [ ] **Button guide (lower left)** (`planetes_ui::ButtonGuide`), replacing the static hint line (`[G] stow | [Tab] inventory | ... | [K] debug kill`). A column of key-cap + action rows along the lower-left edge, above the window's bottom margin:
+  - **Standing rows**, always shown during a run, for the controls that are never contextual: `[WASD] move`, `[Space] jump`, `[Shift] sprint`, `[Ctrl] crouch`, `[Tab] inventory`, `[C] O2 canister` (dimmed when there is none to use). Read from the input bindings (`bevy_enhanced_input` actions), not typed out, so a rebind shows up.
+  - **Contextual rows**, added at the top of the guide (accent-colored, with a short slide/fade-in) while they are **active**, and removed when they stop being so: `[E] pick up` / `[G] stow` on a pickup item, `[LMB] cut` / `[LMB] patch` when the equipped tool has a valid target, `[R] rotate` / `[X] drop` while holding a prop, `[F] leave station` at the console. A row is active when its action would do something *now*, decided by the system that owns the action (pickup targeting, `ToolTarget`, `InteractTarget`), which publishes a `GuideEntry { action, label, priority }` on its own entity; one `planetes_ui` system collects them, sorts by priority and builds the rows. Debug keys (`[K]`) only in debug builds.
+  - The on-screen interaction prompt stays (it is the "what is this" next to the aim); the guide is the "which key". The same `Interactable` feeds both, so they can't disagree.
+  - Hidden with the rest of the HUD (`hide_ui`) and while a menu is open (menus keep their own key line).
+- [ ] **Crosshair** (`planetes_ui`): a small dot, tinted when the aim has a target (prompt, label, tool target), so the player knows the aim is "live" before reading anything.
+- [ ] **Way back to the ship:** a HUD marker pointing at the ship when it is off screen (distance in m), shown when O2 drops under 50 % or the loadout is past Burdened. The CARGO HOLD label stays as the in-view cue.
+- [ ] **Notices with a source:** `HudNotice` gains a kind (`Info`, `Warn`, `Refused`) colored from the theme, and refusals say what to do ("No room: drop something or equip a bag").
+- [ ] **Death explained in-world:** on `Died`, before the signal-lost screen, a half-second freeze with the cause and its source highlighted (the live wire, the breach), then Results names the room ("Electrocuted in Storage, depth 18").
+- **Done when:** a first-time player, told only "loot the station and get back to the ship", finds the console, uses every tool on a valid target and extracts without reading this file; and no HUD text is left that isn't relevant to the current aim or state.
+
+### D8: Feedback: audio & juice
+D5 skipped the breach vent force because "without sound or particles it reads as a bug". This milestone adds the senses the threats need.
+
+- [ ] Audio, replacing the `[audio]` stub: footsteps by surface, breathing that speeds up as O2 drops, the O2 alarm, a breach's hiss (louder nearer), the cutter, the scanner pulse, item pickup/stow/drop, the launch countdown and engine. One `derelict::audio` module listening to the events that already exist (`OxygenLow`, `EquipmentUse`, `OpenSealedDoor`, `RequestLeave`, ...); no gameplay system plays a sound directly.
+- [ ] Screen feedback through `planetes_ui`: a red edge on damage, a narrowing vignette under 25 % O2, frost at the edges in vacuum, a crack overlay that grows as the suit is damaged.
+- [ ] Particles: breach venting (a stream out of the hole), sparks at the cutter's contact point, the scanner's expanding ring.
+- [ ] Revisit the breach vent force with audio and particles in place: a weak pull on loose props only (not the player), so a vented room visibly empties toward the hole.
+- [ ] Tool and prop feel: the cutter beam's length follows its reach, the held prop sways with movement, a thump when a heavy prop lands in the hold.
+- **Done when:** with the HUD hidden (`hide_ui`), a player can tell they are in vacuum, losing air, near a live wire, and that the launch is counting down.
+
+### D9: Run pacing & onboarding
+- [ ] **Run log** (`derelict::stats`, pure data in the profile): per run, the seed, duration, deepest depth reached, O2 used, canisters used, damage taken by kind, value extracted/lost, and the cause of death. Results shows the highlights; the profile keeps the last 50 runs.
+- [ ] **First runs:** the first deploy of a new profile uses a fixed, gentle seed (shallow, one sealed door, no live wires near the entrance), and hints appear once each as the player meets a thing for the first time (first item, first breach, first sealed door, first full pockets). Seen hints are saved; a hub toggle turns them back on.
+- [ ] **Station briefing on Deploy:** before the run, a short card with what the scanner on the ship "knows": the station's size, how many rooms are vented, and a danger rating from `planetes_station_env` (pure: `StationEnv::danger(&layout) -> Danger`). The player chooses a station from 2–3 seeds offered, trading danger for expected value.
+- [ ] **Pause & abandon:** Esc pauses a run (vitals stop, cursor free). From pause, **abandon** ends the run as a death ("Abandoned"), so it can't be used to dodge one.
+- **Done when:** a new player's first three runs each end in under 10 minutes with at least one extraction, and the run log shows the O2 budget, not the player's confusion, ending most deaths.
+
+### D10: Balance from data
+- [ ] **Headless runs** (`derelict` test harness, no renderer): a scripted "greedy" and "careful" bot walking the station's room graph (no physics, distances from the layout) with the real O2, loot and hazard numbers, over 1,000 seeds. It reports the extraction rate, value per minute, and how often each room depth kills.
+- [ ] Tune from that and the D9 run log: the O2 budget (180 s tank, canister value), loot depth curves, hazard severity by depth, the vendor's markup and the market's recovery rate. All of it already lives in RON or documented resources; this milestone is choosing the numbers and writing down why.
+- [ ] Economy guard rails as tests: the best "careful" strategy can afford a cutter within 5 runs; dumping is always worse than pacing (D6's test, over the tuned numbers); no item buys and sells at a profit after the tuning.
+- [ ] A `TUNING.md` next to this file: every knob, its value, and the measurement it came from.
+- **Done when:** the careful bot extracts in 70–85 % of runs, the greedy bot in 35–55 %, and greedy earns more per *successful* run but less per hour.
+
+### D11: Hub & inventory polish
+- [ ] **Item details:** hovering an item (stash, loadout, market) shows a `planetes_ui` tooltip card: name, rarity, mass, size, value now (with the market index), charge, and what it is for ("Opens sealed doors").
+- [ ] **Stash tools:** sort (by value, kind, size), a filter row by category, and "stack all" to merge partial stacks. Pure functions in `planetes_inventory` (`Grid::sorted`, `Grid::compact`), tested for keeping every item.
+- [ ] **Loadout presets:** save the NEXT RUN layout as a preset; "refill from stash" puts the same items back from what you own (never from the vendor without a confirm).
+- [ ] **Quick-sell shortcuts:** "sell all materials", "sell duplicates over N", with the quote shown before anything sells.
+- [ ] **Settings** (hub and pause): mouse sensitivity, invert Y, FOV, volumes (D8), key bindings for `planetes_character`'s actions, UI scale (a `planetes_ui` theme multiplier). Saved beside the profile, not in it.
+- **Done when:** sorting out the stash and kitting up after a run takes under a minute, and no hub action needs this file to discover.
+
+### D12: Quality & stability
+- [ ] **Visual regression:** `regenerate.sh` shots compared against committed ones with a per-pixel tolerance in CI (`planetes_capture` gains a `compare` mode). The ship, hub, market and HUD shots catch UI and layout changes.
+- [ ] **Save safety:** a `version` field in `Profile` with explicit migrations (today's `#[serde(default)]`s become version 1), and a test that loads every committed fixture save.
+- [ ] **Performance:** a frame budget for the deepest seeds (station meshes batched per material, labels culled by distance, hazard sparks pooled), measured with `bevy/trace` and recorded in `TUNING.md`.
+- [ ] Refresh the screenshots in this file for D7's console and prompt, and keep a shot per milestone.
+- **Done when:** `cargo test --workspace` plus the capture compare is the whole pre-merge check, and a profile written by any earlier build loads.
+
+## Later (planned, not in the slice)
 - **Crafting** (`planetes_crafting`, pure): recipes from materials/components into gear. Shared with FOUNDRY.
 - **Storefront/auction** in `planetes_market`: list crafted items and gear; listings resolve on `tick` against simulated demand. Base materials stay quick-sell only.
 - **Ballistic weapons:** `Weapon`/`Ammo` categories, `planetes_equipment` behaviors using `avian_bullet_trajectory`, plus security defenses as the first targets.
@@ -444,7 +522,7 @@ DERELICT_DEBUG_INVENTORY=market PLANETES_CAPTURE=derelict/docs/screenshots/marke
 
 ## Open questions
 
-All six were decided as proposed (D3); answers kept below for the reasoning.
+The first six were decided as proposed (D3); answers kept below for the reasoning.
 
 1. **Hold on death:** if you die after loading items into the ship hold, are they lost? **Decided: yes.** Extraction only happens when the ship leaves, so the hold is staging, not a bank.
 2. **Buying gear in the slice?** Quick-sell only leaves credits with nothing to spend on. **Decided** (built in D6, with a sling bag too): a tiny fixed-list vendor (O2 canisters, patch kits, a spare cutter) priced off the market index, so death costs something.
@@ -452,3 +530,9 @@ All six were decided as proposed (D3); answers kept below for the reasoning.
 4. **Sealed doors vs. reachability:** may sealed doors gate rooms only reachable through them (so a run without a cutter misses loot), or must every room stay reachable? **Decided:** gate only — never seal the sole path to a room unless that branch's loot is bonus loot.
 5. **Mid-run logout:** is it required in the slice (README M4), or is "logout only from the hub" enough for now? **Decided: defer.**
 6. **Grid sizes:** **Decided:** suit pockets 4×2, sling bag 4×3, backpack 6×5, stash 10×20. These are tuning values, but the hub UI layout depends on them.
+
+Raised by the refinement milestones, still open:
+
+7. **Choosing a station (D9):** offer 2–3 seeds with a danger rating, or keep one random station per deploy? Choice adds a decision before every run but lets players farm easy stations. **Proposed:** offer choices, but the safest one pays less (its loot table is shallower).
+8. **Abandoning a run (D9):** should abandon from the pause menu count as a death (everything lost), or bank the hold as if the ship left? **Proposed:** a death, so it can't be used to escape one; quitting the app mid-run does the same until mid-run logout exists.
+9. **Button guide density (D7):** keep the standing rows forever, or fade them out after a few runs (or behind a setting) once the player knows them? **Proposed:** shown for the profile's first 5 runs, then collapsed to just the contextual rows plus `[Tab] inventory`; a hub toggle brings them back.

@@ -16,8 +16,8 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 
 use crate::UICamera;
-use crate::theme::{PILL_BACKGROUND, PILL_TEXT, font, z};
-use crate::widgets::{pill_node, text};
+use crate::theme::{PILL_TEXT, font, z};
+use crate::widgets::{pill, text};
 /// How far (in px) right of and below the screen's center the prompt's top-left corner is.
 const PROMPT_OFFSET: Vec2 = Vec2::new(36.0, 28.0);
 
@@ -47,11 +47,11 @@ pub enum InteractPromptSystems {
 }
 
 /// The prompt's root node.
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct InteractPromptUi;
 
 /// The prompt's text.
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct InteractPromptText;
 
 pub(crate) fn plugin(app: &mut App) {
@@ -67,27 +67,28 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 fn spawn_prompt_ui(mut commands: Commands) {
-    commands
-        .spawn((
-            Name::new("Interact Prompt"),
-            InteractPromptUi,
-            Node {
-                position_type: PositionType::Absolute,
-                left: percent(50),
-                top: percent(50),
-                margin: UiRect {
-                    left: px(PROMPT_OFFSET.x),
-                    top: px(PROMPT_OFFSET.y),
-                    ..default()
-                },
-                ..pill_node()
-            },
-            BackgroundColor(PILL_BACKGROUND),
-            GlobalZIndex(z::PROMPT),
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ))
-        .with_child((InteractPromptText, text("", font::EMPHASIS, PILL_TEXT)));
+    commands.spawn_scene(bsn! {
+        #InteractPrompt
+        InteractPromptUi
+        @pill()
+        Node {
+            position_type: PositionType::Absolute,
+            left: {percent(50)},
+            top: {percent(50)},
+            margin: {UiRect {
+                left: px(PROMPT_OFFSET.x),
+                top: px(PROMPT_OFFSET.y),
+                ..default()
+            }},
+        }
+        GlobalZIndex({z::PROMPT})
+        Visibility::Hidden
+        ~{Pickable::IGNORE}
+        Children [
+            InteractPromptText
+            @text("", font::EMPHASIS, PILL_TEXT)
+        ]
+    });
 }
 
 /// Renders the prompt on the [`UICamera`], like the floating labels (see
@@ -138,7 +139,11 @@ mod tests {
 
     fn app() -> App {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins);
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::scene::ScenePlugin,
+        ));
         app.init_resource::<PromptFocus>();
         app.add_systems(Startup, spawn_prompt_ui)
             .add_systems(PostUpdate, show_prompt);

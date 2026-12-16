@@ -298,7 +298,11 @@ fn begin_deploy_hold(holds: Query<Entity, With<DeployHold>>, mut commands: Comma
     for hold in &holds {
         commands.entity(hold).despawn();
     }
-    commands.spawn((Name::new("Deploying"), DeployHold::Deploying, CaptureHold));
+    commands.spawn_scene(bsn! {
+        Name("Deploying")
+        ~{DeployHold::Deploying}
+        CaptureHold
+    });
 }
 
 /// Despawns a settling [`DeployHold`] (releasing its `CaptureHold`) once the station's

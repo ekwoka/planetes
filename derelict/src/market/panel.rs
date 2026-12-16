@@ -23,7 +23,7 @@ use bevy::window::PrimaryWindow;
 use planetes_items::{ItemCatalog, ItemUid};
 use planetes_market::MarketSettings;
 
-use super::sell::{Avail, KindLine, index_badge, kind_lines, price_run, sellable};
+use super::sell::{KindLine, index_badge, kind_lines, price_run, sellable};
 use super::{MarketAction, Selection, SellQuote, Source, VendorStock};
 use crate::catalog::Catalog;
 use crate::inventory::moves::Area;
@@ -177,12 +177,13 @@ fn mark_selected(
         } else {
             String::new()
         };
-        commands.spawn((
-            SelectionMark,
-            ChildOf(entity),
-            ui::outline_overlay(ui::SELECTED_FILL, ui::ACCENT),
-            children![ui::text(label, ui::font::TINY, ui::TEXT)],
-        ));
+        commands
+            .spawn_scene(bsn! {
+                SelectionMark
+                @ui::outline_overlay(ui::SELECTED_FILL, ui::ACCENT)
+                Children [ @ui::text(label, ui::font::TINY, ui::TEXT) ]
+            })
+            .insert(ChildOf(entity));
     }
 }
 
@@ -212,52 +213,74 @@ fn sync_panel(
     let catalog = catalog.get();
     for slot in &slots {
         commands.entity(slot).despawn_related::<Children>();
-        commands.entity(slot).with_children(|panel| {
-            spawn_tabs(panel, *tab);
-            match *tab {
-                HubTab::Sell => spawn_sell(panel, catalog, &profile, &selection, &quote),
-                HubTab::Vendor => spawn_vendor(panel, catalog, &tuning.0, &profile, &stock),
-                HubTab::Market => spawn_market(panel, catalog, &profile),
-            }
-        });
+        let mut parts: Vec<Part> = vec![Box::new(tab_row(*tab))];
+        match *tab {
+            HubTab::Sell => sell_parts(&mut parts, catalog, &profile, &selection, &quote),
+            HubTab::Vendor => vendor_parts(&mut parts, catalog, &tuning.0, &profile, &stock),
+            HubTab::Market => market_parts(&mut parts, catalog, &profile),
+        }
+        // One scene per child, in order, so they land under the slot in that order.
+        for part in parts {
+            commands.spawn_scene(part).insert(ChildOf(slot));
+        }
+    }
+}
+
+/// One child of the market column.
+type Part = Box<dyn Scene>;
+
+/// A text line, boxed as a [`Part`].
+fn text_part(value: impl Into<String>, size: f32, color: Color) -> Part {
+    Box::new(ui::text(value, size, color))
+}
+
+/// A text line `top` px below the previous one.
+fn text_below(value: &'static str, size: f32, color: Color, top: f32) -> impl Scene {
+    bsn! {
+        @ui::text(value, size, color)
+        Node { margin: {UiRect::top(px(top))} }
     }
 }
 
 /// A small text button that writes `action` when clicked.
-fn small_button(parent: &mut ChildSpawnerCommands, label: &str, action: MarketAction) {
-    parent
-        .spawn(ui::small_button(label, ui::TEXT))
-        .observe(ui::write_on_click(action));
+fn small_button(label: &'static str, action: MarketAction) -> impl Scene {
+    bsn! {
+        @ui::small_button(label, ui::TEXT)
+        on(ui::write_on_click(action))
+    }
 }
 
 /// The `to stash` button on a bulk line: [`MarketAction::ToStash`]. It works on every
 /// click, whatever is selected, and doesn't pass the click on to its line (which would
 /// toggle the line's sale selection too).
-fn to_stash_button(parent: &mut ChildSpawnerCommands, uid: ItemUid) {
-    parent
-        .spawn(ui::small_button("to stash", ui::GOOD))
-        .observe(
-            move |mut click: On<PointerClick>, mut actions: MessageWriter<MarketAction>| {
-                click.propagate(false);
-                if click.button == PointerButton::Primary {
-                    actions.write(MarketAction::ToStash { uid });
-                }
-            },
-        );
+fn to_stash_button(uid: ItemUid) -> impl Scene {
+    bsn! {
+        @ui::small_button("to stash", ui::GOOD)
+        on(move |mut click: On<PointerClick>, mut actions: MessageWriter<MarketAction>| {
+            click.propagate(false);
+            if click.button == PointerButton::Primary {
+                actions.write(MarketAction::ToStash { uid });
+            }
+        })
+    }
 }
 
-fn spawn_tabs(panel: &mut ChildSpawnerCommands, active: HubTab) {
-    panel
-        .spawn(Node {
-            margin: UiRect::bottom(px(6)),
-            ..ui::cluster(6.0)
-        })
-        .with_children(|tabs| {
-            for tab in HubTab::ALL {
-                tabs.spawn(ui::tab(tab.title(), tab == active))
-                    .observe(ui::write_on_click(MarketAction::Tab(tab)));
+/// SELL, VENDOR, MARKET, `active` underlined.
+fn tab_row(active: HubTab) -> impl Scene {
+    let tabs: Vec<_> = HubTab::ALL
+        .into_iter()
+        .map(|tab| {
+            bsn! {
+                @ui::tab(tab.title(), tab == active)
+                on(ui::write_on_click(MarketAction::Tab(tab)))
             }
-        });
+        })
+        .collect();
+    bsn! {
+        @ui::cluster(6.0)
+        Node { margin: {UiRect::bottom(px(6))} }
+        Children [ {tabs} ]
+    }
 }
 
 fn name_of(catalog: &ItemCatalog, id: &str) -> String {
@@ -274,8 +297,8 @@ fn badge_color(index: f32) -> Color {
     }
 }
 
-fn spawn_sell(
-    panel: &mut ChildSpawnerCommands,
+fn sell_parts(
+    parts: &mut Vec<Part>,
     catalog: &ItemCatalog,
     profile: &Profile,
     selection: &Selection,
@@ -285,13 +308,13 @@ fn spawn_sell(
 
     // Bulk storage, clickable.
     let bulk_value: u64 = profile.bulk.iter().map(|i| catalog.value_of(i)).sum();
-    panel.spawn(ui::text(
+    parts.push(text_part(
         format!("BULK STORAGE   {bulk_value} cr"),
         ui::font::BODY,
         ui::ACCENT,
     ));
     if profile.bulk.is_empty() {
-        panel.spawn(ui::text(
+        parts.push(text_part(
             "Empty. Hand-carry loot and stash overflow land here.",
             ui::font::SMALL,
             ui::DIM,
@@ -300,66 +323,30 @@ fn spawn_sell(
     for item in profile.bulk.iter().take(MAX_BULK_LINES) {
         let def = catalog.def_of(item);
         let name = def.map_or_else(|| item.def.to_string(), |def| def.name.clone());
-        let overflow = def.is_some_and(|def| def.size.is_some());
         let selected = selection.count(Source::Bulk, item.uid);
         let label = match selected {
             Some(n) if n < item.count => format!("[{n}/{}] {name}", item.count),
             Some(_) => format!("[x] {name} x {}", item.count),
             None => format!("[ ] {name} x {}", item.count),
         };
-        let fill = if selected.is_some() {
-            ui::SELECTED_LINE
-        } else {
-            Color::NONE
-        };
-        let def_id = item.def.to_string();
         let uid = item.uid;
         let sellable_here = available
             .iter()
             .any(|a| a.source == Source::Bulk && a.item.uid == uid);
-        let mut line = panel.spawn((
-            Name::new(format!("Bulk line {name}")),
-            ui::surface(
-                Node {
-                    align_items: AlignItems::Center,
-                    ..ui::row()
-                },
-                fill,
-            ),
-        ));
-        line.with_children(|line| {
-            line.spawn(ui::text(label, ui::font::LIST, ui::TEXT));
-            line.spawn(ui::cluster(8.0)).with_children(|right| {
-                right.spawn(ui::text(
-                    format!("{} cr", catalog.value_of(item)),
-                    ui::font::LIST,
-                    ui::ACCENT,
-                ));
-                // Grid items (overflow, or bought with a full stash) can go back into
-                // the stash; hand-carry items only ever live here.
-                if overflow {
-                    to_stash_button(right, uid);
-                }
-            });
-        });
-        if sellable_here {
-            line.observe(
-                move |click: On<PointerClick>, mut actions: MessageWriter<MarketAction>| {
-                    actions.write(match click.button {
-                        PointerButton::Secondary => MarketAction::ToggleKind {
-                            def: def_id.clone(),
-                        },
-                        _ => MarketAction::Toggle {
-                            source: Source::Bulk,
-                            uid,
-                        },
-                    });
-                },
-            );
-        }
+        parts.push(Box::new(bulk_line(BulkLine {
+            name,
+            label,
+            value: catalog.value_of(item),
+            selected: selected.is_some(),
+            // Grid items (overflow, or bought with a full stash) can go back into the
+            // stash; hand-carry items only ever live here.
+            overflow: def.is_some_and(|def| def.size.is_some()),
+            toggle: sellable_here.then(|| (item.def.to_string(), uid)),
+            uid,
+        })));
     }
     if profile.bulk.len() > MAX_BULK_LINES {
-        panel.spawn(ui::text(
+        parts.push(text_part(
             format!("... and {} more", profile.bulk.len() - MAX_BULK_LINES),
             ui::font::SMALL,
             ui::DIM,
@@ -367,19 +354,9 @@ fn spawn_sell(
     }
 
     // The quote.
-    panel
-        .spawn(Node {
-            margin: UiRect::top(px(10)),
-            ..ui::row()
-        })
-        .with_children(|title| {
-            title.spawn(ui::text("QUICK-SELL", ui::font::BODY, ui::GOOD));
-            if !selection.is_empty() {
-                small_button(title, "clear", MarketAction::Clear);
-            }
-        });
+    parts.push(Box::new(quote_title(!selection.is_empty())));
     let Some(sale) = quote.0.as_ref() else {
-        panel.spawn(ui::text(
+        parts.push(text_part(
             "Click stash items or bulk lines to select them.\n\
              Right click: every unit of that kind.",
             ui::font::SMALL,
@@ -388,30 +365,18 @@ fn spawn_sell(
         return;
     };
     for kind in kind_lines(&sale.quote) {
-        spawn_kind_line(panel, catalog, selection, &available, &kind);
+        let (selected, total) = selection.units_of(&available, &kind.def);
+        parts.push(Box::new(quote_card(
+            &kind,
+            name_of(catalog, &kind.def),
+            selected,
+            total,
+        )));
     }
-    panel.spawn((
-        Node {
-            margin: UiRect::top(px(6)),
-            ..ui::row()
-        },
-        children![
-            ui::text("TOTAL", ui::font::EMPHASIS, ui::TEXT),
-            ui::text(
-                format!("{} cr", sale.quote.total),
-                ui::font::EMPHASIS,
-                ui::ACCENT
-            ),
-        ],
-    ));
+    parts.push(Box::new(total_row(sale.quote.total)));
     let units: u32 = sale.picks.iter().map(|p| u32::from(p.item.count)).sum();
-    panel
-        .spawn(ui::button(format!(
-            "SELL {units} FOR {} CR",
-            sale.quote.total
-        )))
-        .observe(ui::write_on_click(MarketAction::Sell));
-    panel.spawn(ui::text(
+    parts.push(Box::new(sell_button(units, sale.quote.total)));
+    parts.push(text_part(
         "Each unit sold pushes its price down (that's the falling\n\
          prices above); prices recover a little every run.",
         ui::font::CAPTION,
@@ -419,94 +384,182 @@ fn spawn_sell(
     ));
 }
 
+/// What a bulk storage line shows and does.
+struct BulkLine {
+    name: String,
+    label: String,
+    value: u64,
+    selected: bool,
+    /// A grid item, which gets a `to stash` button.
+    overflow: bool,
+    /// The item's kind and uid, when clicking the line selects it for sale.
+    toggle: Option<(String, ItemUid)>,
+    uid: ItemUid,
+}
+
+/// A bulk storage line: `[x] Copper Wire x 3` ... `36 cr  to stash`. Click toggles it
+/// (right click: its whole kind) when it can be sold here.
+fn bulk_line(line: BulkLine) -> impl Scene {
+    let name = Name::new(format!("Bulk line {}", line.name));
+    let fill = if line.selected {
+        ui::SELECTED_LINE
+    } else {
+        Color::NONE
+    };
+    let label = line.label;
+    let value = format!("{} cr", line.value);
+    let to_stash: Vec<_> = line
+        .overflow
+        .then(|| to_stash_button(line.uid))
+        .into_iter()
+        .collect();
+    let toggle = line.toggle.map(|(def, uid)| {
+        on(
+            move |click: On<PointerClick>, mut actions: MessageWriter<MarketAction>| {
+                actions.write(match click.button {
+                    PointerButton::Secondary => MarketAction::ToggleKind { def: def.clone() },
+                    _ => MarketAction::Toggle {
+                        source: Source::Bulk,
+                        uid,
+                    },
+                });
+            },
+        )
+    });
+    bsn! {
+        name
+        @ui::row()
+        Node { align_items: AlignItems::Center }
+        BackgroundColor(fill)
+        @{toggle}
+        Children [
+            @ui::text(label, ui::font::LIST, ui::TEXT)
+            --
+            @ui::cluster(8.0)
+            Children [
+                @ui::text(value, ui::font::LIST, ui::ACCENT)
+                --
+                {to_stash}
+            ]
+        ]
+    }
+}
+
+/// `QUICK-SELL`, and `clear` while something is selected.
+fn quote_title(clearable: bool) -> impl Scene {
+    let clear: Vec<_> = clearable
+        .then(|| small_button("clear", MarketAction::Clear))
+        .into_iter()
+        .collect();
+    bsn! {
+        @ui::row()
+        Node { margin: {UiRect::top(px(10))} }
+        Children [
+            @ui::text("QUICK-SELL", ui::font::BODY, ui::GOOD)
+            --
+            {clear}
+        ]
+    }
+}
+
 /// One item kind of the quote: `10/16 x Copper Wire   v15%   -  +  all  x` over
 /// `12, 12, 11, ..., 9 = 103 cr`.
-fn spawn_kind_line(
-    panel: &mut ChildSpawnerCommands,
-    catalog: &ItemCatalog,
-    selection: &Selection,
-    available: &[Avail<'_>],
-    kind: &KindLine,
-) {
-    let (selected, total) = selection.units_of(available, &kind.def);
-    let name = name_of(catalog, &kind.def);
+fn quote_card(kind: &KindLine, name: String, selected: u32, total: u32) -> impl Scene {
     let count = if selected < total {
         format!("{selected}/{total}")
     } else {
         selected.to_string()
     };
-    panel
-        .spawn(ui::card(Node {
-            flex_direction: FlexDirection::Column,
-            ..ui::card_node()
-        }))
-        .with_children(|block| {
-            block.spawn(ui::row()).with_children(|row| {
-                row.spawn(ui::cluster(10.0)).with_children(|left| {
-                    left.spawn(ui::text(
-                        format!("{count} x {name}"),
-                        ui::font::LIST,
-                        ui::TEXT,
-                    ));
-                    left.spawn(ui::text(
-                        format!("{:.0}% {}", kind.index * 100.0, index_badge(kind.index)),
-                        ui::font::SMALL,
-                        badge_color(kind.index),
-                    ));
-                });
-                row.spawn(ui::cluster(3.0)).with_children(|buttons| {
-                    let def = kind.def.clone();
-                    small_button(
-                        buttons,
-                        "-",
-                        MarketAction::Adjust {
-                            def: def.clone(),
-                            delta: -1,
-                        },
-                    );
-                    small_button(
-                        buttons,
-                        "+",
-                        MarketAction::Adjust {
-                            def: def.clone(),
-                            delta: 1,
-                        },
-                    );
-                    if selected < total {
-                        small_button(
-                            buttons,
-                            "all",
-                            MarketAction::ToggleKind { def: def.clone() },
-                        );
-                    }
-                    small_button(buttons, "x", MarketAction::Deselect { def });
-                });
-            });
-            block.spawn(ui::text(
-                format!(
-                    "{} = {} cr",
-                    price_run(&kind.unit_prices, MAX_PRICES),
-                    kind.subtotal
-                ),
-                ui::font::SMALL,
-                ui::ACCENT,
-            ));
-        });
+    let title = format!("{count} x {name}");
+    let badge = format!("{:.0}% {}", kind.index * 100.0, index_badge(kind.index));
+    let badge_color = badge_color(kind.index);
+    let prices = format!(
+        "{} = {} cr",
+        price_run(&kind.unit_prices, MAX_PRICES),
+        kind.subtotal
+    );
+    let def = kind.def.clone();
+    let mut buttons = vec![
+        small_button(
+            "-",
+            MarketAction::Adjust {
+                def: def.clone(),
+                delta: -1,
+            },
+        ),
+        small_button(
+            "+",
+            MarketAction::Adjust {
+                def: def.clone(),
+                delta: 1,
+            },
+        ),
+    ];
+    if selected < total {
+        buttons.push(small_button(
+            "all",
+            MarketAction::ToggleKind { def: def.clone() },
+        ));
+    }
+    buttons.push(small_button("x", MarketAction::Deselect { def }));
+    bsn! {
+        @ui::card()
+        Node { flex_direction: FlexDirection::Column }
+        Children [
+            @ui::row()
+            Children [
+                @ui::cluster(10.0)
+                Children [
+                    @ui::text(title, ui::font::LIST, ui::TEXT)
+                    --
+                    @ui::text(badge, ui::font::SMALL, badge_color)
+                ]
+                --
+                @ui::cluster(3.0)
+                Children [ {buttons} ]
+            ]
+            --
+            @ui::text(prices, ui::font::SMALL, ui::ACCENT)
+        ]
+    }
 }
 
-fn spawn_vendor(
-    panel: &mut ChildSpawnerCommands,
+/// `TOTAL ... 103 cr`.
+fn total_row(total: u64) -> impl Scene {
+    let total = format!("{total} cr");
+    bsn! {
+        @ui::row()
+        Node { margin: {UiRect::top(px(6))} }
+        Children [
+            @ui::text("TOTAL", ui::font::EMPHASIS, ui::TEXT)
+            --
+            @ui::text(total, ui::font::EMPHASIS, ui::ACCENT)
+        ]
+    }
+}
+
+/// `SELL 10 FOR 103 CR`: [`MarketAction::Sell`].
+fn sell_button(units: u32, total: u64) -> impl Scene {
+    let label = format!("SELL {units} FOR {total} CR");
+    bsn! {
+        @ui::button(label)
+        on(ui::write_on_click(MarketAction::Sell))
+    }
+}
+
+fn vendor_parts(
+    parts: &mut Vec<Part>,
     catalog: &ItemCatalog,
     settings: &MarketSettings,
     profile: &Profile,
     stock: &VendorStock,
 ) {
-    panel.spawn(ui::text(
+    parts.push(text_part(
         format!("VENDOR   you have {} cr", profile.credits),
         ui::font::BODY,
         ui::ACCENT,
     ));
-    panel.spawn(ui::text(
+    parts.push(text_part(
         "Gear for the next run. Prices follow the market up, not\n\
          down, and stay above anything you could sell it for.",
         ui::font::SMALL,
@@ -525,54 +578,60 @@ fn spawn_vendor(
             .filter(|item| item.def == line.id.as_str())
             .map(|item| u32::from(item.count))
             .sum();
-        let affordable = price <= profile.credits;
-        panel
-            .spawn(ui::card(Node {
-                margin: UiRect::top(px(6)),
-                padding: UiRect::axes(px(6), px(4)),
-                align_items: AlignItems::Center,
-                ..ui::card_node()
-            }))
-            .with_children(|row| {
-                row.spawn(ui::column(0.0)).with_children(|left| {
-                    left.spawn(ui::text(
-                        name_of(catalog, &line.id),
-                        ui::font::BODY,
-                        ui::TEXT,
-                    ));
-                    left.spawn(ui::text(
-                        format!("you own {owned}"),
-                        ui::font::CAPTION,
-                        ui::DIM,
-                    ));
-                });
-                row.spawn(ui::cluster(12.0)).with_children(|right| {
-                    right.spawn(ui::text(
-                        format!("{price} cr"),
-                        ui::font::BODY,
-                        if affordable { ui::ACCENT } else { ui::BAD },
-                    ));
-                    small_button(right, "BUY", MarketAction::Buy { index });
-                });
-            });
+        parts.push(Box::new(offer_card(
+            name_of(catalog, &line.id),
+            owned,
+            price,
+            price <= profile.credits,
+            index,
+        )));
     }
-    panel.spawn((
-        ui::text(
-            "Bought items go to the stash (bulk storage if it is full).",
-            ui::font::CAPTION,
-            ui::DIM,
-        ),
-        ui::gap_above(8.0),
-    ));
+    parts.push(Box::new(text_below(
+        "Bought items go to the stash (bulk storage if it is full).",
+        ui::font::CAPTION,
+        ui::DIM,
+        8.0,
+    )));
 }
 
-fn spawn_market(panel: &mut ChildSpawnerCommands, catalog: &ItemCatalog, profile: &Profile) {
-    panel.spawn(ui::text(
+/// A vendor line: the item and how many you own, its price (red if you can't afford it)
+/// and BUY: [`MarketAction::Buy`] of stock line `index`.
+fn offer_card(name: String, owned: u32, price: u64, affordable: bool, index: usize) -> impl Scene {
+    let owned = format!("you own {owned}");
+    let price = format!("{price} cr");
+    let price_color = if affordable { ui::ACCENT } else { ui::BAD };
+    bsn! {
+        @ui::card()
+        Node {
+            margin: {UiRect::top(px(6))},
+            padding: {UiRect::axes(px(6), px(4))},
+            align_items: AlignItems::Center,
+        }
+        Children [
+            @ui::column(0.0)
+            Children [
+                @ui::text(name, ui::font::BODY, ui::TEXT)
+                --
+                @ui::text(owned, ui::font::CAPTION, ui::DIM)
+            ]
+            --
+            @ui::cluster(12.0)
+            Children [
+                @ui::text(price, ui::font::BODY, price_color)
+                --
+                @small_button("BUY", MarketAction::Buy { index })
+            ]
+        ]
+    }
+}
+
+fn market_parts(parts: &mut Vec<Part>, catalog: &ItemCatalog, profile: &Profile) {
+    parts.push(text_part(
         "MARKET   price index, 100 = base",
         ui::font::BODY,
         ui::ACCENT,
     ));
-    panel.spawn(ui::text(
+    parts.push(text_part(
         "Oldest to now:  >  a sale,  |  a run passing.",
         ui::font::CAPTION,
         ui::DIM,
@@ -580,7 +639,7 @@ fn spawn_market(panel: &mut ChildSpawnerCommands, catalog: &ItemCatalog, profile
     let mut ids: Vec<&String> = profile.market.items.keys().collect();
     ids.sort_by_key(|id| name_of(catalog, id));
     if ids.is_empty() {
-        panel.spawn(ui::text(
+        parts.push(text_part(
             "Nothing sold yet: every price is at base.",
             ui::font::SMALL,
             ui::DIM,
@@ -601,41 +660,41 @@ fn spawn_market(panel: &mut ChildSpawnerCommands, catalog: &ItemCatalog, profile
                 format!("{sep}{:.0}", index * 100.0)
             })
             .collect::<String>();
-        panel
-            .spawn(Node {
-                margin: UiRect::top(px(4)),
-                ..ui::column(0.0)
-            })
-            .with_children(|block| {
-                block.spawn(ui::row()).with_children(|row| {
-                    row.spawn(ui::text(name_of(catalog, id), ui::font::LIST, ui::TEXT));
-                    row.spawn(ui::text(
-                        format!("{:.0}% {}", now * 100.0, index_badge(now)),
-                        ui::font::LIST,
-                        badge_color(now),
-                    ));
-                });
-                block.spawn(ui::text(trend, ui::font::CAPTION, ui::DIM));
-            });
+        parts.push(Box::new(market_line(name_of(catalog, id), now, trend)));
     }
-    panel.spawn((
-        ui::text(
-            "Selling pushes an item's price down (and, a little, items\n\
-             like it). Each run, prices recover half the way to base.",
-            ui::font::CAPTION,
-            ui::DIM,
-        ),
-        ui::gap_above(8.0),
-    ));
+    parts.push(Box::new(text_below(
+        "Selling pushes an item's price down (and, a little, items\n\
+         like it). Each run, prices recover half the way to base.",
+        ui::font::CAPTION,
+        ui::DIM,
+        8.0,
+    )));
 }
 
-/// The market column: a section box of [`PANEL_WIDTH`], so long lines wrap.
-pub fn panel_node() -> impl Bundle {
-    ui::surface(
-        Node {
-            width: px(PANEL_WIDTH),
-            ..ui::section_node()
-        },
-        ui::SECTION_BACKGROUND,
-    )
+/// An item's price index now (`61% v`) over its `trend`.
+fn market_line(name: String, now: f32, trend: String) -> impl Scene {
+    let index = format!("{:.0}% {}", now * 100.0, index_badge(now));
+    let index_color = badge_color(now);
+    bsn! {
+        @ui::column(0.0)
+        Node { margin: {UiRect::top(px(4))} }
+        Children [
+            @ui::row()
+            Children [
+                @ui::text(name, ui::font::LIST, ui::TEXT)
+                --
+                @ui::text(index, ui::font::LIST, index_color)
+            ]
+            --
+            @ui::text(trend, ui::font::CAPTION, ui::DIM)
+        ]
+    }
+}
+
+/// The market column as a scene: a [`ui::section`] of [`PANEL_WIDTH`].
+pub fn panel() -> impl Scene {
+    bsn! {
+        @ui::section()
+        Node { width: {px(PANEL_WIDTH)} }
+    }
 }

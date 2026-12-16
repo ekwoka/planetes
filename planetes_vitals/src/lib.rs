@@ -10,14 +10,18 @@
 //!
 //! ```ignore
 //! app.add_plugins(VitalsPlugin::default());
-//! commands.spawn((
-//!     planetes_character::player(), // or any entity with a collider
-//!     Oxygen::full(300.0),
-//!     Health::full(100.0),
-//!     SuitIntegrity::default(),
-//! ));
+//! commands.spawn_scene(bsn! {
+//!     @planetes_character::player() // or any entity with a collider
+//!     ~{Oxygen::full(300.0)}
+//!     ~{Health::full(100.0)}
+//!     SuitIntegrity
+//! });
 //! // A pressurized room: a sensor covering it.
-//! commands.spawn((Sensor, Collider::cuboid(8.0, 3.0, 8.0), AtmosphereVolume(Atmosphere::Pressurized)));
+//! commands.spawn_scene(bsn! {
+//!     Sensor
+//!     ~{Collider::cuboid(8.0, 3.0, 8.0)}
+//!     ~{AtmosphereVolume(Atmosphere::Pressurized)}
+//! });
 //! ```
 //!
 //! # Oxygen

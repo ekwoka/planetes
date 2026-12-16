@@ -227,7 +227,9 @@ fn label_hazard(
         LabelOffset(label_offset(hazard.kind)),
     ));
     if let (HazardSpawn::LiveWire { .. }, Some(materials)) = (hazard.kind, materials) {
-        commands.entity(add.entity).with_child(sparks(&materials));
+        commands
+            .spawn_scene(sparks(&materials))
+            .insert(ChildOf(add.entity));
     }
 }
 
@@ -302,33 +304,38 @@ fn init_materials(
 #[derive(Component, Default, Clone, Copy, Debug)]
 pub struct WireSparks;
 
-fn sparks(materials: &HazardMaterials) -> impl Bundle {
-    (
-        Name::new("Wire Sparks"),
-        WireSparks,
+fn sparks(materials: &HazardMaterials) -> impl Scene {
+    let spark = |transform: Transform| {
+        let mesh = materials.spark_mesh.clone();
+        let material = materials.spark.clone();
+        bsn! {
+            Mesh3d(mesh)
+            MeshMaterial3d::<StandardMaterial>(material)
+            transform
+        }
+    };
+    let first =
+        spark(Transform::from_xyz(0.12, 0.0, 0.05).with_rotation(Quat::from_rotation_y(0.7)));
+    let second =
+        spark(Transform::from_xyz(-0.08, 0.03, -0.1).with_rotation(Quat::from_rotation_y(-0.4)));
+    bsn! {
+        Name("Wire Sparks")
+        WireSparks
         PointLight {
             color: SPARK_COLOR,
             intensity: SPARK_INTENSITY,
             range: 5.0,
             shadow_maps_enabled: false,
-            ..default()
-        },
+        }
         // The junction box's top: the hazard's center is mid-height of plate and box.
-        Transform::from_xyz(0.0, 0.25, 0.0),
-        Visibility::default(),
-        children![
-            (
-                Mesh3d(materials.spark_mesh.clone()),
-                MeshMaterial3d(materials.spark.clone()),
-                Transform::from_xyz(0.12, 0.0, 0.05).with_rotation(Quat::from_rotation_y(0.7)),
-            ),
-            (
-                Mesh3d(materials.spark_mesh.clone()),
-                MeshMaterial3d(materials.spark.clone()),
-                Transform::from_xyz(-0.08, 0.03, -0.1).with_rotation(Quat::from_rotation_y(-0.4)),
-            ),
-        ],
-    )
+        Transform { translation: {Vec3::new(0.0, 0.25, 0.0)} }
+        Visibility::Inherited
+        Children [
+            @{first}
+            --
+            @{second}
+        ]
+    }
 }
 
 /// A cheap hash of `x` to `0..1`, for flicker.
@@ -557,12 +564,17 @@ fn seal_breach(
         let size = aabb.map_or(Vec3::new(2.6, 2.8, 2.6), |aabb| aabb.max - aabb.min);
         let size = size * (Vec3::ONE - normal.abs()) + normal.abs() * PATCH_THICKNESS;
         let size = size.max(Vec3::splat(PATCH_THICKNESS));
-        commands.entity(seal.entity).with_child((
-            Name::new("Breach Patch"),
-            Mesh3d(materials.cube.clone()),
-            MeshMaterial3d(materials.patch.clone()),
-            Transform::from_translation(-normal * 0.06).with_scale(size),
-        ));
+        let mesh = materials.cube.clone();
+        let material = materials.patch.clone();
+        let transform = Transform::from_translation(-normal * 0.06).with_scale(size);
+        commands
+            .spawn_scene(bsn! {
+                Name("Breach Patch")
+                Mesh3d(mesh)
+                MeshMaterial3d::<StandardMaterial>(material)
+                transform
+            })
+            .insert(ChildOf(seal.entity));
     }
     let others_open = hazards.iter().any(|(entity, other, neutralized, _)| {
         entity != seal.entity

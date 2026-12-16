@@ -588,89 +588,138 @@ pub fn spawn_station_env(
     let volumes = piece_volumes(layout, settings);
     let panels = sealed_panels(layout, env, settings);
     let markers = hazard_markers(layout, env, settings);
-    commands.entity(root).with_children(|parent| {
-        for (piece, ((min, max), room_env)) in volumes.into_iter().zip(&env.rooms).enumerate() {
-            let size = max - min;
-            parent.spawn((
-                Name::new(format!("Atmosphere {piece} ({:?})", room_env.atmosphere)),
-                StationPiece(piece),
-                AtmosphereVolume(room_env.atmosphere),
-                Sensor,
-                Collider::cuboid(size.x, size.y, size.z),
-                trigger_layers(),
-                Transform::from_translation((min + max) * 0.5),
-            ));
-        }
-        for panel in panels {
-            let size = panel.panel.size();
-            let center = panel.panel.center();
-            parent
-                .spawn((
-                    Name::new(format!("Sealed Door {}", panel.door)),
-                    SealedDoor { door: panel.door },
-                    Collider::cuboid(size.x, size.y, size.z),
-                    Transform::from_translation(center),
-                    Visibility::default(),
-                ))
-                .with_children(|door| {
-                    for part in panel.parts {
-                        door.spawn(part_bundle(part, center, materials, block_meshes, meshes));
-                    }
-                });
-        }
-        for marker in markers {
-            let size = marker.body.size();
-            let center = marker.body.center();
-            let name = match marker.hazard {
-                HazardSpawn::Breach { .. } => "Hazard: Breach",
-                HazardSpawn::LiveWire { .. } => "Hazard: Live Wire",
-                HazardSpawn::LockedLocker { .. } => "Hazard: Locked Locker",
-            };
-            parent
-                .spawn((
-                    Name::new(name),
-                    Hazard {
-                        piece: marker.piece,
-                        kind: marker.hazard,
-                    },
-                    Collider::cuboid(size.x, size.y, size.z),
-                    Transform::from_translation(center),
-                    Visibility::default(),
-                ))
-                .with_children(|hazard| {
-                    for part in marker.parts {
-                        hazard.spawn(part_bundle(part, center, materials, block_meshes, meshes));
-                    }
-                    if let Some((min, max)) = marker.area {
-                        let size = max - min;
-                        hazard.spawn((
-                            Name::new("Hazard Area"),
-                            HazardArea,
-                            Sensor,
-                            Collider::cuboid(size.x, size.y, size.z),
-                            trigger_layers(),
-                            Transform::from_translation((min + max) * 0.5 - center),
-                        ));
-                    }
-                });
-        }
+    for (piece, ((min, max), room_env)) in volumes.into_iter().zip(&env.rooms).enumerate() {
+        commands
+            .spawn_scene(atmosphere_volume(piece, min, max, room_env.atmosphere))
+            .insert(ChildOf(root));
+    }
+    for panel in panels {
+        let parts: Vec<_> = panel
+            .parts
+            .iter()
+            .map(|&part| part_scene(part, panel.panel.center(), materials, block_meshes, meshes))
+            .collect();
+        commands
+            .spawn_scene(sealed_door(panel.door, panel.panel, parts))
+            .insert(ChildOf(root));
+    }
+    for marker in markers {
+        let center = marker.body.center();
+        let parts: Vec<_> = marker
+            .parts
+            .iter()
+            .map(|&part| part_scene(part, center, materials, block_meshes, meshes))
+            .collect();
+        commands
+            .spawn_scene(hazard(marker, parts))
+            .insert(ChildOf(root));
+    }
+}
+
+/// The sensor of piece `piece`'s atmosphere, the box `min..max`.
+fn atmosphere_volume(piece: usize, min: Vec3, max: Vec3, atmosphere: Atmosphere) -> impl Scene {
+    let size = max - min;
+    let name = Name::new(format!("Atmosphere {piece} ({atmosphere:?})"));
+    let piece = StationPiece(piece);
+    let volume = AtmosphereVolume(atmosphere);
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let layers = trigger_layers();
+    let transform = Transform::from_translation((min + max) * 0.5);
+    bsn! {
+        name
+        piece
+        volume
+        Sensor
+        collider
+        layers
+        transform
+    }
+}
+
+/// Sealed door `door`'s panel: the collider of `panel`, with its meshes `parts`.
+fn sealed_door(door: usize, panel: Block, parts: Vec<impl Scene>) -> impl Scene {
+    let size = panel.size();
+    let name = Name::new(format!("Sealed Door {door}"));
+    let sealed = SealedDoor { door };
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let transform = Transform::from_translation(panel.center());
+    bsn! {
+        name
+        sealed
+        collider
+        transform
+        Visibility
+        Children [ {parts} ]
+    }
+}
+
+/// A hazard's marker: its body's collider, with its meshes `parts` and, for a live wire,
+/// its [`HazardArea`].
+fn hazard(marker: HazardMarker, parts: Vec<impl Scene>) -> impl Scene {
+    let size = marker.body.size();
+    let center = marker.body.center();
+    let name = Name::new(match marker.hazard {
+        HazardSpawn::Breach { .. } => "Hazard: Breach",
+        HazardSpawn::LiveWire { .. } => "Hazard: Live Wire",
+        HazardSpawn::LockedLocker { .. } => "Hazard: Locked Locker",
     });
+    let hazard = Hazard {
+        piece: marker.piece,
+        kind: marker.hazard,
+    };
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let transform = Transform::from_translation(center);
+    let mut children: Vec<Box<dyn Scene>> = parts
+        .into_iter()
+        .map(|part| -> Box<dyn Scene> { Box::new(part) })
+        .collect();
+    if let Some((min, max)) = marker.area {
+        children.push(Box::new(hazard_area(min, max, center)));
+    }
+    bsn! {
+        name
+        hazard
+        collider
+        transform
+        Visibility
+        Children [ {children} ]
+    }
+}
+
+/// The sensor `min..max` where a hazard at `origin` hurts.
+fn hazard_area(min: Vec3, max: Vec3, origin: Vec3) -> impl Scene {
+    let size = max - min;
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let layers = trigger_layers();
+    let transform = Transform::from_translation((min + max) * 0.5 - origin);
+    bsn! {
+        Name("Hazard Area")
+        HazardArea
+        Sensor
+        collider
+        layers
+        transform
+    }
 }
 
 /// Mesh and material of `part`, positioned relative to its parent at `origin`. No collider.
-fn part_bundle(
+fn part_scene(
     part: Block,
     origin: Vec3,
     materials: &StationMaterials,
     block_meshes: &mut BlockMeshes,
     meshes: &mut Assets<Mesh>,
-) -> impl Bundle {
-    (
-        Name::new(part.surface.name()),
-        Mesh3d(block_meshes.get(part.size(), meshes)),
-        MeshMaterial3d(materials.get(part.surface)),
-        Transform::from_translation(part.center() - origin),
-    )
+) -> impl Scene + use<> {
+    let name = Name::new(part.surface.name());
+    let mesh = block_meshes.get(part.size(), meshes);
+    let material = materials.get(part.surface);
+    let transform = Transform::from_translation(part.center() - origin);
+    bsn! {
+        name
+        Mesh3d(mesh)
+        MeshMaterial3d::<StandardMaterial>(material)
+        transform
+    }
 }
 
 /// Re-tints every room light ([`StationPiece`] + [`RoomLightBase`]) and lamp panel

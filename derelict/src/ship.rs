@@ -251,106 +251,158 @@ fn spawn_ship(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
-    let hull_material = materials.add(StandardMaterial {
-        base_color: HULL_COLOR,
-        perceptual_roughness: 0.7,
-        ..default()
-    });
-    let accent = materials.add(StandardMaterial {
-        base_color: Color::BLACK,
-        emissive: HULL_ACCENT,
-        ..default()
-    });
+    let hull = HullAssets {
+        hull: materials.add(StandardMaterial {
+            base_color: HULL_COLOR,
+            perceptual_roughness: 0.7,
+            ..default()
+        }),
+        accent: materials.add(StandardMaterial {
+            base_color: Color::BLACK,
+            emissive: HULL_ACCENT,
+            ..default()
+        }),
+        engine_mesh: meshes.add(Cylinder::new(0.8, 3.0)),
+        nozzle_mesh: meshes.add(Cylinder::new(0.55, 0.1)),
+        engine: materials.add(StandardMaterial {
+            base_color: ENGINE_COLOR,
+            ..default()
+        }),
+        nozzle: materials.add(StandardMaterial {
+            base_color: Color::BLACK,
+            emissive: ENGINE_GLOW,
+            ..default()
+        }),
+    };
     let glow = materials.add(StandardMaterial {
         base_color: Color::BLACK,
         emissive: HOLD_GLOW,
         ..default()
     });
-    let hold_floor = materials.add(StandardMaterial {
-        base_color: HOLD_FLOOR_COLOR,
-        emissive: HOLD_GLOW * 0.05,
-        alpha_mode: AlphaMode::Blend,
-        unlit: true,
-        ..default()
-    });
+    commands.spawn_scene(hull_scene(&layout, &hull));
+    commands.spawn_scene(hold_scene(&layout, &glow));
+    commands.spawn_scene(console_scene(&layout));
+}
 
-    // Hull: one static body, a collider and mesh per piece, plus an amber stripe over the
-    // opening and two engines on the roof (just for looks).
+/// The hull's materials and meshes shared by several of its pieces.
+struct HullAssets {
+    hull: Handle<StandardMaterial>,
+    accent: Handle<StandardMaterial>,
+    engine_mesh: Handle<Mesh>,
+    nozzle_mesh: Handle<Mesh>,
+    engine: Handle<StandardMaterial>,
+    nozzle: Handle<StandardMaterial>,
+}
+
+/// A box mesh of `size` at `center`, in `material`.
+fn ship_box(
+    name: Name,
+    size: Vec3,
+    center: Vec3,
+    material: Handle<StandardMaterial>,
+) -> impl Scene {
+    let transform = Transform::from_translation(center);
+    bsn! {
+        name
+        Mesh3d(asset_value(Cuboid::from_size(size)))
+        MeshMaterial3d::<StandardMaterial>(material)
+        transform
+    }
+}
+
+/// A piece of the hull: a box with a collider.
+fn hull_piece(i: usize, piece: LocalBox, material: Handle<StandardMaterial>) -> impl Scene {
+    let size = piece.size();
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let mesh = ship_box(
+        Name::new(format!("Ship Hull {i}")),
+        size,
+        piece.center(),
+        material,
+    );
+    bsn! {
+        @{mesh}
+        collider
+    }
+}
+
+/// A mesh of the hull's, only for looks.
+fn hull_mesh(
+    name: &'static str,
+    mesh: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+    transform: Transform,
+) -> impl Scene {
+    bsn! {
+        Name(name)
+        Mesh3d(mesh)
+        MeshMaterial3d::<StandardMaterial>(material)
+        transform
+    }
+}
+
+/// The hull: one static body, a collider and mesh per piece, plus an amber stripe over the
+/// opening, two engines on the roof (just for looks) and the cabin's light.
+fn hull_scene(layout: &ShipLayout, assets: &HullAssets) -> impl Scene + use<> {
     let lintel = layout.hull[layout.hull.len() - 1];
     let stripe = LocalBox::new(
         Vec3::new(lintel.min.x, lintel.min.y + 0.2, lintel.max.z),
         Vec3::new(lintel.max.x, lintel.min.y + 0.45, lintel.max.z + 0.05),
     );
-    let mut hull = commands.spawn((
-        Name::new("Ship Hull"),
-        ShipHull,
-        RigidBody::Static,
-        layout.frame,
-        Visibility::default(),
-    ));
-    hull.with_children(|parent| {
-        for (i, piece) in layout.hull.iter().enumerate() {
-            let size = piece.size();
-            parent.spawn((
-                Name::new(format!("Ship Hull {i}")),
-                Collider::cuboid(size.x, size.y, size.z),
-                Mesh3d(cuboid(&mut meshes, size)),
-                MeshMaterial3d(hull_material.clone()),
-                Transform::from_translation(piece.center()),
-            ));
-        }
-        parent.spawn((
-            Name::new("Ship Stripe"),
-            Mesh3d(cuboid(&mut meshes, stripe.size())),
-            MeshMaterial3d(accent.clone()),
-            Transform::from_translation(stripe.center()),
-        ));
-    });
-    let engine_mesh = meshes.add(Cylinder::new(0.8, 3.0));
-    let nozzle_mesh = meshes.add(Cylinder::new(0.55, 0.1));
-    let engine_material = materials.add(StandardMaterial {
-        base_color: ENGINE_COLOR,
-        ..default()
-    });
-    let nozzle_material = materials.add(StandardMaterial {
-        base_color: Color::BLACK,
-        emissive: ENGINE_GLOW,
-        ..default()
-    });
+    let mut children: Vec<Box<dyn Scene>> = Vec::new();
+    for (i, &piece) in layout.hull.iter().enumerate() {
+        children.push(Box::new(hull_piece(i, piece, assets.hull.clone())));
+    }
+    children.push(Box::new(ship_box(
+        Name::new("Ship Stripe"),
+        stripe.size(),
+        stripe.center(),
+        assets.accent.clone(),
+    )));
     let roof_top = CABIN_HEIGHT + HULL_THICKNESS;
-    hull.with_children(|parent| {
-        for x in [-3.5, 3.5] {
-            // Cylinders stand along Y; lay them along Z, nozzles facing away from the
-            // station.
-            let axis = Quat::from_rotation_x(FRAC_PI_2);
-            let center = Vec3::new(x, roof_top + 0.8, CABIN_BACK + 1.4);
-            parent.spawn((
-                Name::new("Ship Engine"),
-                Mesh3d(engine_mesh.clone()),
-                MeshMaterial3d(engine_material.clone()),
-                Transform::from_translation(center).with_rotation(axis),
-            ));
-            parent.spawn((
-                Name::new("Ship Engine Nozzle"),
-                Mesh3d(nozzle_mesh.clone()),
-                MeshMaterial3d(nozzle_material.clone()),
-                Transform::from_translation(center - Vec3::Z * 1.55).with_rotation(axis),
-            ));
+    for x in [-3.5, 3.5] {
+        // Cylinders stand along Y; lay them along Z, nozzles facing away from the
+        // station.
+        let axis = Quat::from_rotation_x(FRAC_PI_2);
+        let center = Vec3::new(x, roof_top + 0.8, CABIN_BACK + 1.4);
+        children.push(Box::new(hull_mesh(
+            "Ship Engine",
+            assets.engine_mesh.clone(),
+            assets.engine.clone(),
+            Transform::from_translation(center).with_rotation(axis),
+        )));
+        children.push(Box::new(hull_mesh(
+            "Ship Engine Nozzle",
+            assets.nozzle_mesh.clone(),
+            assets.nozzle.clone(),
+            Transform::from_translation(center - Vec3::Z * 1.55).with_rotation(axis),
+        )));
+    }
+    let light_transform =
+        Transform::from_xyz(0.0, CABIN_HEIGHT - 0.6, (CABIN_BACK + CABIN_FRONT) * 0.5);
+    children.push(Box::new(bsn! {
+        Name("Ship Cabin Light")
+        PointLight {
+            intensity: 250_000.0,
+            range: 16.0,
+            shadow_maps_enabled: false,
         }
-        parent.spawn((
-            Name::new("Ship Cabin Light"),
-            PointLight {
-                intensity: 250_000.0,
-                range: 16.0,
-                shadow_maps_enabled: false,
-                ..default()
-            },
-            Transform::from_xyz(0.0, CABIN_HEIGHT - 0.6, (CABIN_BACK + CABIN_FRONT) * 0.5),
-        ));
-    });
+        light_transform
+    }));
+    let frame = layout.frame;
+    bsn! {
+        Name("Ship Hull")
+        ShipHull
+        RigidBody::Static
+        frame
+        Visibility
+        Children [ {children} ]
+    }
+}
 
-    // The hold: a translucent green floor, a glowing outline with corner posts, the sensor
-    // and the label (on the sensor entity, which sits on the deck).
+/// The hold: a translucent green floor, a glowing outline (in `glow`) with corner posts,
+/// the sensor and the label (on the sensor entity, which sits on the deck).
+fn hold_scene(layout: &ShipLayout, glow: &Handle<StandardMaterial>) -> impl Scene + use<> {
     let hold = layout.hold;
     let floor = LocalBox::new(
         Vec3::new(hold.min.x, 0.0, hold.min.z),
@@ -374,44 +426,60 @@ fn spawn_ship(
     });
     let size = hold.size();
     let deck_center = Vec3::new(hold.center().x, 0.0, hold.center().z);
-    commands
-        .spawn((
-            Name::new("Cargo Hold"),
-            HoldVolume,
-            Sensor,
-            // Box centered on the hold, so offset from this entity (on the deck).
-            Collider::compound(vec![(
-                Vec3::Y * hold.center().y,
-                Quat::IDENTITY,
-                Collider::cuboid(size.x, size.y, size.z),
-            )]),
-            // See "Volumes" in the module docs: invisible to rays and contacts.
-            CollisionLayers::NONE,
-            layout.world_transform(deck_center),
-            Visibility::default(),
-            FloatingLabel(HOLD_LABEL.to_owned()),
-            LabelShown(true),
-            LabelOffset(HOLD_LABEL_OFFSET),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                Name::new("Cargo Hold Floor"),
-                Mesh3d(cuboid(&mut meshes, floor.size())),
-                MeshMaterial3d(hold_floor),
-                Transform::from_translation(floor.center() - deck_center),
-            ));
-            for piece in outline.iter().chain(posts.iter()) {
-                parent.spawn((
-                    Name::new("Cargo Hold Marking"),
-                    Mesh3d(cuboid(&mut meshes, piece.size())),
-                    MeshMaterial3d(glow.clone()),
-                    Transform::from_translation(piece.center() - deck_center),
-                ));
-            }
-        });
+    // Box centered on the hold, so offset from this entity (on the deck).
+    let collider = Collider::compound(vec![(
+        Vec3::Y * hold.center().y,
+        Quat::IDENTITY,
+        Collider::cuboid(size.x, size.y, size.z),
+    )]);
+    let transform = layout.world_transform(deck_center);
+    let floor_transform = Transform::from_translation(floor.center() - deck_center);
+    let floor_size = floor.size();
+    let floor_material = StandardMaterial {
+        base_color: HOLD_FLOOR_COLOR,
+        emissive: HOLD_GLOW * 0.05,
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    };
+    let markings: Vec<_> = outline
+        .iter()
+        .chain(posts.iter())
+        .map(|piece| {
+            ship_box(
+                Name::new("Cargo Hold Marking"),
+                piece.size(),
+                piece.center() - deck_center,
+                glow.clone(),
+            )
+        })
+        .collect();
+    bsn! {
+        Name("Cargo Hold")
+        HoldVolume
+        Sensor
+        collider
+        // See "Volumes" in the module docs: invisible to rays and contacts.
+        ~{CollisionLayers::NONE}
+        transform
+        Visibility
+        ~{FloatingLabel(HOLD_LABEL.to_owned())}
+        LabelShown(true)
+        ~{LabelOffset(HOLD_LABEL_OFFSET)}
+        Children [
+            Name("Cargo Hold Floor")
+            Mesh3d(asset_value(Cuboid::from_size(floor_size)))
+            MeshMaterial3d::<StandardMaterial>(asset_value(floor_material))
+            floor_transform
+            --
+            {markings}
+        ]
+    }
+}
 
-    // The console: a desk, with a tall glowing launch panel behind it (against the side
-    // wall) that can be seen and aimed at from across the cabin, and a light.
+/// The console: a desk, with a tall glowing launch panel behind it (against the side wall)
+/// that can be seen and aimed at from across the cabin, and a light.
+fn console_scene(layout: &ShipLayout) -> impl Scene + use<> {
     let console = layout.console;
     let desk = console.size();
     let desk_center = Vec3::new(console.center().x, 0.0, console.center().z);
@@ -421,70 +489,67 @@ fn spawn_ship(
         desk.z * 0.9,
     );
     let panel_center = Vec3::new((desk.x - panel.x) * 0.5, desk.y + panel.y * 0.5, 0.0);
-    let console_material = materials.add(StandardMaterial {
+    let collider = Collider::compound(vec![
+        (
+            Vec3::Y * desk.y * 0.5,
+            Quat::IDENTITY,
+            Collider::cuboid(desk.x, desk.y, desk.z),
+        ),
+        (
+            panel_center,
+            Quat::IDENTITY,
+            Collider::cuboid(panel.x, panel.y, panel.z),
+        ),
+    ]);
+    let transform = layout.world_transform(desk_center);
+    // Enabled while playing (see `update_console`).
+    let interactable = Interactable {
+        reach: CONSOLE_REACH,
+        enabled: false,
+    };
+    let prompt = InteractPrompt(CONSOLE_LABEL_LEAVE.to_owned());
+    let desk_transform = Transform::from_translation(Vec3::Y * desk.y * 0.5);
+    let desk_material = StandardMaterial {
         base_color: CONSOLE_COLOR,
         ..default()
-    });
-    let screen_material = materials.add(StandardMaterial {
+    };
+    let screen_material = StandardMaterial {
         base_color: Color::BLACK,
         emissive: CONSOLE_SCREEN,
         ..default()
-    });
-    commands
-        .spawn((
-            Name::new("Ship Console"),
-            ShipConsole,
-            RigidBody::Static,
-            Collider::compound(vec![
-                (
-                    Vec3::Y * desk.y * 0.5,
-                    Quat::IDENTITY,
-                    Collider::cuboid(desk.x, desk.y, desk.z),
-                ),
-                (
-                    panel_center,
-                    Quat::IDENTITY,
-                    Collider::cuboid(panel.x, panel.y, panel.z),
-                ),
-            ]),
-            layout.world_transform(desk_center),
-            Visibility::default(),
-            // Enabled while playing (see `update_console`).
-            Interactable {
-                reach: CONSOLE_REACH,
-                enabled: false,
-            },
-            InteractPrompt(CONSOLE_LABEL_LEAVE.to_owned()),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                Mesh3d(cuboid(&mut meshes, desk)),
-                MeshMaterial3d(console_material),
-                Transform::from_translation(Vec3::Y * desk.y * 0.5),
-            ));
-            parent.spawn((
-                Name::new("Ship Console Launch Panel"),
-                Mesh3d(cuboid(&mut meshes, panel)),
-                MeshMaterial3d(screen_material),
-                Transform::from_translation(panel_center),
-            ));
-            parent.spawn((
-                Name::new("Ship Console Light"),
-                PointLight {
-                    color: CONSOLE_LIGHT,
-                    intensity: 60_000.0,
-                    range: 6.0,
-                    shadow_maps_enabled: false,
-                    ..default()
-                },
-                Transform::from_translation(Vec3::new(-1.0, CONSOLE_PANEL_TOP - 0.5, 0.0)),
-            ));
-        });
-}
-
-/// A box mesh of `size`.
-fn cuboid(meshes: &mut Assets<Mesh>, size: Vec3) -> Handle<Mesh> {
-    meshes.add(Cuboid::from_size(size))
+    };
+    let panel_transform = Transform::from_translation(panel_center);
+    let light_transform =
+        Transform::from_translation(Vec3::new(-1.0, CONSOLE_PANEL_TOP - 0.5, 0.0));
+    bsn! {
+        Name("Ship Console")
+        ShipConsole
+        RigidBody::Static
+        collider
+        transform
+        Visibility
+        interactable
+        prompt
+        Children [
+            Mesh3d(asset_value(Cuboid::from_size(desk)))
+            MeshMaterial3d::<StandardMaterial>(asset_value(desk_material))
+            desk_transform
+            --
+            Name("Ship Console Launch Panel")
+            Mesh3d(asset_value(Cuboid::from_size(panel)))
+            MeshMaterial3d::<StandardMaterial>(asset_value(screen_material))
+            panel_transform
+            --
+            Name("Ship Console Light")
+            PointLight {
+                color: CONSOLE_LIGHT,
+                intensity: 60_000.0,
+                range: 6.0,
+                shadow_maps_enabled: false,
+            }
+            light_transform
+        ]
+    }
 }
 
 /// Keeps the console's [`Interactable`] and prompt in step with the run: usable while

@@ -312,19 +312,19 @@ fn dev_equip_keys(
 /// Size (in px) of the cut progress meter.
 const CUT_BAR_SIZE: Vec2 = Vec2::new(200.0, 8.0);
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct ToolText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct ScanText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct CutPanel;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct CutText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct CutBar;
 
 /// The tool lines under the survival lines, and the cut progress over the crosshair. In
@@ -335,30 +335,35 @@ fn spawn_tool_hud(
     mut commands: Commands,
 ) {
     for stats in &stats {
-        commands.entity(stats).with_children(|stats| {
-            stats.spawn((
-                ToolText,
-                ui::text("", ui::font::BODY, ui::TEXT),
-                ui::gap_above(6.0),
-            ));
-            stats.spawn((ScanText, ui::text("", ui::font::BODY, ui::GOOD)));
-        });
+        commands
+            .spawn_scene(bsn! {
+                ToolText
+                @ui::text("", ui::font::BODY, ui::TEXT)
+                Node { margin: {UiRect::top(px(6))} }
+            })
+            .insert(ChildOf(stats));
+        commands
+            .spawn_scene(bsn! {
+                ScanText
+                @ui::text("", ui::font::BODY, ui::GOOD)
+            })
+            .insert(ChildOf(stats));
     }
     for root in &roots {
-        commands.entity(root).with_children(|hud| {
-            hud.spawn((
-                CutPanel,
-                ui::banner("Cut Progress", percent(58)),
-                Visibility::Hidden,
-            ))
-            .with_children(|panel| {
-                panel.spawn((CutText, ui::text("", ui::font::BODY, ui::ACCENT)));
-                panel.spawn((
-                    CutBar,
-                    ui::meter(CUT_BAR_SIZE, ui::Meter::new(0.0, ui::ACCENT)),
-                ));
-            });
-        });
+        commands
+            .spawn_scene(bsn! {
+                CutPanel
+                @ui::banner("Cut Progress", percent(58))
+                Visibility::Hidden
+                Children [
+                    CutText
+                    @ui::text("", ui::font::BODY, ui::ACCENT)
+                    --
+                    CutBar
+                    @ui::meter(CUT_BAR_SIZE, ui::Meter::new(0.0, ui::ACCENT))
+                ]
+            })
+            .insert(ChildOf(root));
     }
 }
 

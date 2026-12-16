@@ -288,6 +288,18 @@ pub fn starlight() -> impl Scene {
     }
 }
 
+/// A ceiling's collider without its mesh (debug: [`StationSettings::hide_ceilings`]).
+fn hidden_ceiling(ceiling: Block) -> impl Scene {
+    let size = ceiling.size();
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let transform = Transform::from_translation(ceiling.center());
+    bsn! {
+        Name("Ceiling (hidden)")
+        collider
+        transform
+    }
+}
+
 /// Despawns everything a previous [`RegenerateStation`] built (and the [`EntranceSeal`]),
 /// generates a new layout, and spawns its geometry and loot. See the [crate docs](crate).
 fn regenerate_station(
@@ -379,16 +391,11 @@ fn regenerate_station(
         &mut block_meshes,
         &mut meshes,
     );
-    commands.entity(root).with_children(|parent| {
-        for ceiling in hidden_ceilings {
-            let size = ceiling.size();
-            parent.spawn((
-                Name::new("Ceiling (hidden)"),
-                Collider::cuboid(size.x, size.y, size.z),
-                Transform::from_translation(ceiling.center()),
-            ));
-        }
-    });
+    for ceiling in hidden_ceilings {
+        commands
+            .spawn_scene(hidden_ceiling(ceiling))
+            .insert(ChildOf(root));
+    }
 
     let items = items.get(&item_catalogs);
     let uid_salt = uid_salt.map_or(0, |salt| salt.0);

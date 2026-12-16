@@ -25,7 +25,7 @@ use planetes_ui::InteractPrompt;
 use crate::geometry::{
     Block, PadLayout, door_frame_blocks, door_panel_block, pad_layout, pad_railings, railing_parts,
 };
-use crate::render::{BlockMeshes, StationMaterials, block_bundle, mesh_bundle};
+use crate::render::{BlockMeshes, StationMaterials, block_scene, mesh_scene};
 use crate::{RegenerateStation, StationSettings};
 
 /// Furthest (in m) from the camera the button can be pressed.
@@ -180,7 +180,7 @@ pub fn spawn_landing_pad(
     if options.is_none_or(|options| options.generate_button) {
         commands.spawn_scene(generate_button(pad.button));
     }
-    commands.spawn(pad_light(&pad));
+    commands.spawn_scene(pad_light(&pad));
 }
 
 /// Spawns the landing pad's structure: its deck, its railings, and the entrance's door
@@ -195,64 +195,72 @@ pub fn spawn_pad(
     let pad = pad_layout(settings);
     commands.spawn_scene(pad_box("Landing Pad", pad.deck, PAD_COLOR));
     // Each railing collides as one solid block; its pieces are only for show.
-    commands
-        .spawn((
-            Name::new("Landing Pad Railings"),
-            RigidBody::Static,
-            Transform::default(),
-            Visibility::default(),
-        ))
-        .with_children(|parent| {
-            for railing in pad_railings(&pad, settings) {
-                let size = railing.size();
-                parent.spawn((
-                    Name::new(railing.surface.name()),
-                    Collider::cuboid(size.x, size.y, size.z),
-                    Transform::from_translation(railing.center()),
-                ));
-                for part in railing_parts(railing) {
-                    parent.spawn(mesh_bundle(part, materials, block_meshes, meshes));
-                }
-            }
-        });
+    let mut railings: Vec<Box<dyn Scene>> = Vec::new();
+    for railing in pad_railings(&pad, settings) {
+        railings.push(Box::new(railing_body(railing)));
+        for part in railing_parts(railing) {
+            railings.push(Box::new(mesh_scene(part, materials, block_meshes, meshes)));
+        }
+    }
+    commands.spawn_scene(bsn! {
+        Name("Landing Pad Railings")
+        RigidBody::Static
+        Transform
+        Visibility
+        Children [ {railings} ]
+    });
     let Entrance { cell, facing } = settings.entrance;
-    commands
-        .spawn((
-            Name::new("Station Entrance"),
-            RigidBody::Static,
-            Transform::default(),
-            Visibility::default(),
-        ))
-        .with_children(|parent| {
-            for block in door_frame_blocks(cell, facing, settings) {
-                parent.spawn(block_bundle(block, materials, block_meshes, meshes));
-            }
-            parent.spawn((
-                EntranceSeal,
-                block_bundle(
-                    door_panel_block(cell, facing, settings),
-                    materials,
-                    block_meshes,
-                    meshes,
-                ),
-            ));
-        });
+    let frame: Vec<_> = door_frame_blocks(cell, facing, settings)
+        .into_iter()
+        .map(|block| block_scene(block, materials, block_meshes, meshes))
+        .collect();
+    let seal = block_scene(
+        door_panel_block(cell, facing, settings),
+        materials,
+        block_meshes,
+        meshes,
+    );
+    commands.spawn_scene(bsn! {
+        Name("Station Entrance")
+        RigidBody::Static
+        Transform
+        Visibility
+        Children [
+            {frame}
+            --
+            EntranceSeal
+            @{seal}
+        ]
+    });
     pad
+}
+
+/// The solid collider of one railing (its meshes are [`railing_parts`]).
+fn railing_body(railing: Block) -> impl Scene {
+    let size = railing.size();
+    let name = Name::new(railing.surface.name());
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let transform = Transform::from_translation(railing.center());
+    bsn! {
+        name
+        collider
+        transform
+    }
 }
 
 /// The pad's light, above between the door and the button. Space is dark; this lights the
 /// door and the button.
-pub fn pad_light(pad: &PadLayout) -> impl Bundle {
-    (
-        Name::new("Landing Pad Light"),
+pub fn pad_light(pad: &PadLayout) -> impl Scene + use<> {
+    let transform = Transform::from_translation((pad.door + pad.button) * 0.5 + Vec3::Y * 6.0);
+    bsn! {
+        Name("Landing Pad Light")
         PointLight {
             intensity: 400_000.0,
             range: 30.0,
             shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_translation((pad.door + pad.button) * 0.5 + Vec3::Y * 6.0),
-    )
+        }
+        transform
+    }
 }
 
 /// Presses a [`GenerateButton`] the player [`Interacted`] with.

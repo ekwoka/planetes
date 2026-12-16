@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 /// Tints this node's [`BackgroundColor`] while the pointer is over it.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq)]
 #[require(BackgroundColor)]
 pub struct HoverTint {
     /// The background at rest.
@@ -51,7 +51,7 @@ fn tint_on<E: EntityEvent>(
 /// An observer writing `message` on a primary click: `.observe(write_on_click(Action::Sell))`.
 pub fn write_on_click<M: Message + Clone>(
     message: M,
-) -> impl Fn(On<PointerClick>, MessageWriter<M>) + Send + Sync + 'static {
+) -> impl Fn(On<PointerClick>, MessageWriter<M>) + Clone + Send + Sync + 'static {
     move |click: On<PointerClick>, mut writer: MessageWriter<M>| {
         if click.button == PointerButton::Primary {
             writer.write(message.clone());

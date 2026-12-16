@@ -56,7 +56,7 @@ impl ScanActive {
 }
 
 /// A room's temporary air label from a pulse; despawned when the pulse runs out.
-#[derive(Component, Clone, Debug)]
+#[derive(Component, Default, Clone, Debug)]
 pub struct ScanLabel;
 
 /// The scanner's behavior: every press pays and pulses.
@@ -118,14 +118,17 @@ pub(crate) fn pulse(
             if !is_room || !in_range(center) {
                 continue;
             }
-            commands.spawn((
-                Name::new(format!("Scan: room {}", piece.0)),
-                ScanLabel,
-                FloatingLabel(room_scan_label(volume)),
-                LabelShown(true),
-                LabelOffset(0.0),
-                Transform::from_translation(center),
-            ));
+            let name = Name::new(format!("Scan: room {}", piece.0));
+            let label = FloatingLabel(room_scan_label(volume));
+            let transform = Transform::from_translation(center);
+            commands.spawn_scene(bsn! {
+                name
+                ScanLabel
+                label
+                ~{LabelShown(true)}
+                ~{LabelOffset(0.0)}
+                transform
+            });
             rooms += 1;
         }
     }

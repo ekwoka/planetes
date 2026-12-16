@@ -25,9 +25,9 @@ use bevy::prelude::*;
 use crate::catalog::Catalog;
 use crate::inventory::moves::Area;
 use crate::inventory::screen::NoticeLine;
-use crate::inventory::view::{HUB_CELL, InventoryPanel, spawn_grid, spawn_loadout};
+use crate::inventory::view::{self, HUB_CELL, InventoryPanel};
 use crate::loadout::{KIT_OXYGEN, KIT_SCANNER};
-use crate::market::panel::{MarketPanelSlot, panel_node};
+use crate::market::panel::{self, MarketPanelSlot};
 use crate::profile::Profile;
 use crate::run::RunState;
 use planetes_ui as ui;
@@ -78,99 +78,114 @@ fn spawn_hub(commands: &mut Commands, profile: &Profile, catalog: &planetes_item
             .map_or(id.to_owned(), |def| def.name.clone())
     };
 
-    commands
-        .spawn((
-            HubScreen,
-            DespawnOnExit(RunState::Hub),
-            ui::screen("Hub", ui::PANEL_BACKGROUND),
-        ))
-        .with_children(|screen| {
-            screen.spawn(ui::text("DERELICT", ui::font::DISPLAY, ui::TEXT));
-            screen.spawn(ui::text(
-                format!(
-                    "Credits {}    |    Runs {}    |    Extracted {}    |    Deaths {}",
-                    profile.credits, profile.runs_completed, extracted, profile.deaths
-                ),
-                ui::font::EMPHASIS,
-                ui::DIM,
-            ));
+    let stats = format!(
+        "Credits {}    |    Runs {}    |    Extracted {}    |    Deaths {}",
+        profile.credits, profile.runs_completed, extracted, profile.deaths
+    );
+    let stash_heading = format!(
+        "STASH   {used}/{cells} cells   {} cr",
+        profile.stash.value(catalog)
+    );
+    let mut stash: Vec<Box<dyn Scene>> = vec![Box::new(ui::text(
+        stash_heading,
+        ui::font::EMPHASIS,
+        ui::GOOD,
+    ))];
+    if profile.stash.grid.is_empty() {
+        stash.push(Box::new(ui::text(
+            "Empty. Deploy, loot, and get back to the ship.",
+            ui::font::SMALL,
+            ui::DIM,
+        )));
+    }
+    stash.push(Box::new(view::grid(
+        catalog,
+        &profile.stash.grid,
+        Area::Stash,
+        HUB_CELL,
+    )));
+    let next_heading = format!(
+        "NEXT RUN   {}   {} cr",
+        ui::kg(profile.next_loadout.total_mass(catalog)),
+        profile.next_loadout.total_value(catalog)
+    );
+    let loadout = view::loadout(catalog, &profile.next_loadout, HUB_CELL);
+    let free_kit = format!(
+        "+ free kit at deploy: {} (belt), 1 {}\n  (on loan: back to the ship at extraction, not for sale)",
+        kit(KIT_SCANNER),
+        kit(KIT_OXYGEN)
+    );
 
-            screen
-                .spawn(Node {
+    commands.spawn_scene(bsn! {
+        HubScreen
+        DespawnOnExit::<RunState>(RunState::Hub)
+        @ui::screen("Hub", ui::PANEL_BACKGROUND)
+        Children [
+            @ui::screen_content()
+            Children [
+                @ui::text("DERELICT", ui::font::DISPLAY, ui::TEXT)
+                --
+                @ui::text(stats, ui::font::EMPHASIS, ui::DIM)
+                --
+                @ui::cluster(20.0)
+                Node {
                     align_items: AlignItems::FlexStart,
-                    margin: UiRect::top(px(10)),
-                    ..ui::cluster(20.0)
-                })
-                .with_children(|columns| {
-                    columns
-                        .spawn((InventoryPanel, ui::section(0.0)))
-                        .with_children(|list| {
-                            list.spawn(ui::text(
-                                format!(
-                                    "STASH   {used}/{cells} cells   {} cr",
-                                    profile.stash.value(catalog)
-                                ),
-                                ui::font::EMPHASIS,
-                                ui::GOOD,
-                            ));
-                            if profile.stash.grid.is_empty() {
-                                list.spawn(ui::text(
-                                    "Empty. Deploy, loot, and get back to the ship.",
-                                    ui::font::SMALL,
-                                    ui::DIM,
-                                ));
-                            }
-                            spawn_grid(list, catalog, &profile.stash.grid, Area::Stash, HUB_CELL);
-                        });
-                    columns
-                        .spawn((InventoryPanel, ui::section(0.0)))
-                        .with_children(|list| {
-                            list.spawn(ui::text(
-                                format!(
-                                    "NEXT RUN   {}   {} cr",
-                                    ui::kg(profile.next_loadout.total_mass(catalog)),
-                                    profile.next_loadout.total_value(catalog)
-                                ),
-                                ui::font::EMPHASIS,
-                                ui::ACCENT,
-                            ));
-                            list.spawn(ui::text(
-                                "Taken along at Deploy: lost if you die, banked if you get out.",
-                                ui::font::SMALL,
-                                ui::DIM,
-                            ));
-                            spawn_loadout(list, catalog, &profile.next_loadout, HUB_CELL);
-                            list.spawn(ui::text(
-                                format!(
-                                    "+ free kit at deploy: {} (belt), 1 {}\n  (on loan: back to the ship at extraction, not for sale)",
-                                    kit(KIT_SCANNER),
-                                    kit(KIT_OXYGEN)
-                                ),
-                                ui::font::SMALL,
-                                ui::DIM,
-                            ));
-                        });
+                    margin: {UiRect::top(px(10))},
+                }
+                Children [
+                    // The stash.
+                    InventoryPanel
+                    @inventory_section()
+                    Children [ {stash} ]
+                    --
+                    // The next run's loadout.
+                    InventoryPanel
+                    @inventory_section()
+                    Children [
+                        @ui::text(next_heading, ui::font::EMPHASIS, ui::ACCENT)
+                        --
+                        @ui::text(
+                            "Taken along at Deploy: lost if you die, banked if you get out.",
+                            ui::font::SMALL,
+                            ui::DIM,
+                        )
+                        --
+                        @{loadout}
+                        --
+                        @ui::text(free_kit, ui::font::SMALL, ui::DIM)
+                    ]
+                    --
                     // Bulk storage, quick-sell, the vendor and the market view (D6).
-                    columns.spawn((
-                        MarketPanelSlot,
-                        InventoryPanel,
-                        panel_node(),
-                        Name::new("Market Panel"),
-                    ));
-                });
-
-            screen.spawn(ui::text(
-                "Drag between the stash and NEXT RUN  |  [R] turn while dragging  |  \
-                 Shift+drag: half a stack  |  [H] split  |  [E] equip\n\
-                 Click: select to sell  |  Right click: all of a kind  |  [Tab] next tab",
-                ui::font::SMALL,
-                ui::DIM,
-            ));
-            screen.spawn((NoticeLine, ui::text("", ui::font::BODY, ui::ACCENT)));
-            screen.spawn(ui::button("DEPLOY  [Enter]")).observe(
-                |_: On<PointerClick>, mut next: ResMut<NextState<RunState>>| {
+                    Name("Market Panel")
+                    MarketPanelSlot
+                    InventoryPanel
+                    @panel::panel()
+                ]
+                --
+                @ui::text(
+                    "Drag between the stash and NEXT RUN  |  [R] turn while dragging  |  \
+                     Shift+drag: half a stack  |  [H] split  |  [E] equip\n\
+                     Click: select to sell  |  Right click: all of a kind  |  [Tab] next tab",
+                    ui::font::SMALL,
+                    ui::DIM,
+                )
+                --
+                NoticeLine
+                @ui::text("", ui::font::BODY, ui::ACCENT)
+                --
+                @ui::button("DEPLOY  [Enter]")
+                on(|_: On<PointerClick>, mut next: ResMut<NextState<RunState>>| {
                     next.set(RunState::Deploying);
-                },
-            );
-        });
+                })
+            ]
+        ]
+    });
+}
+
+/// A stash or next-run column: a section box as narrow as its contents allow.
+fn inventory_section() -> impl Scene {
+    bsn! {
+        @ui::section()
+        Node { min_width: {px(0)} }
+    }
 }

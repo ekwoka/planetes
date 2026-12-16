@@ -134,23 +134,26 @@ pub struct ShipAtmosphere;
 
 /// The ship's cabin air, as spawned by [`spawn_ship_atmosphere`]: on the trigger layers so
 /// it overlaps the player and no ray (see the [module docs](self)).
-pub fn ship_atmosphere(layout: &ShipLayout) -> impl Bundle {
+pub fn ship_atmosphere(layout: &ShipLayout) -> impl Scene {
     let cabin = layout.cabin;
     let size = cabin.size();
-    (
-        Name::new("Ship Cabin Air"),
-        ShipAtmosphere,
-        AtmosphereVolume(Atmosphere::Pressurized),
-        RigidBody::Static,
-        Sensor,
-        Collider::cuboid(size.x, size.y, size.z),
-        trigger_layers(),
-        layout.world_transform(cabin.center()),
-    )
+    let collider = Collider::cuboid(size.x, size.y, size.z);
+    let layers = trigger_layers();
+    let transform = layout.world_transform(cabin.center());
+    bsn! {
+        Name("Ship Cabin Air")
+        ShipAtmosphere
+        ~{AtmosphereVolume(Atmosphere::Pressurized)}
+        RigidBody::Static
+        Sensor
+        collider
+        layers
+        transform
+    }
 }
 
 fn spawn_ship_atmosphere(layout: Res<ShipLayout>, mut commands: Commands) {
-    commands.spawn(ship_atmosphere(&layout));
+    commands.spawn_scene(ship_atmosphere(&layout));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -478,22 +481,22 @@ pub fn oxygen_warning(level: OxygenLevel) -> Option<&'static str> {
     }
 }
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct O2Text;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct O2Bar;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct AirText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct SuitText;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct O2Warning;
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct O2WarningHint;
 
 /// Adds the survival lines under the health bar, and the warning over the screen. In
@@ -505,25 +508,42 @@ pub(crate) fn spawn_survival_hud(
     mut commands: Commands,
 ) {
     for stats in &stats {
-        commands.entity(stats).with_children(|stats| {
-            stats.spawn((
-                O2Text,
-                ui::text("O2", ui::font::BODY, ui::TEXT),
-                ui::gap_above(6.0),
-            ));
-            stats.spawn((O2Bar, ui::meter(BAR_SIZE, ui::Meter::new(1.0, O2_COLOR))));
-            stats.spawn((AirText, ui::text("AIR", ui::font::BODY, ui::TEXT)));
-            stats.spawn((SuitText, ui::text("SUIT", ui::font::BODY, ui::TEXT)));
-        });
+        let lines = [
+            Box::new(bsn! {
+                O2Text
+                @ui::text("O2", ui::font::BODY, ui::TEXT)
+                Node { margin: {UiRect::top(px(6))} }
+            }) as Box<dyn Scene>,
+            Box::new(bsn! {
+                O2Bar
+                @ui::meter(BAR_SIZE, ui::Meter::new(1.0, O2_COLOR))
+            }),
+            Box::new(bsn! {
+                AirText
+                @ui::text("AIR", ui::font::BODY, ui::TEXT)
+            }),
+            Box::new(bsn! {
+                SuitText
+                @ui::text("SUIT", ui::font::BODY, ui::TEXT)
+            }),
+        ];
+        for line in lines {
+            commands.spawn_scene(line).insert(ChildOf(stats));
+        }
     }
     for root in &roots {
-        commands.entity(root).with_children(|hud| {
-            hud.spawn(ui::banner("O2 Warning", percent(18)))
-                .with_children(|warning| {
-                    warning.spawn((O2Warning, ui::text("", ui::font::CALLOUT, ui::BAD)));
-                    warning.spawn((O2WarningHint, ui::text("", ui::font::BODY, ui::TEXT)));
-                });
-        });
+        commands
+            .spawn_scene(bsn! {
+                @ui::banner("O2 Warning", percent(18))
+                Children [
+                    O2Warning
+                    @ui::text("", ui::font::CALLOUT, ui::BAD)
+                    --
+                    O2WarningHint
+                    @ui::text("", ui::font::BODY, ui::TEXT)
+                ]
+            })
+            .insert(ChildOf(root));
     }
 }
 

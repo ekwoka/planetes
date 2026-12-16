@@ -1,6 +1,6 @@
 //! Meters: a bordered trough with a fill, for health, oxygen and progress.
 //!
-//! Spawn one with [`meter`] (add a marker to find it again), then write its [`Meter`]: the
+//! Include one with `@meter(..)` in a scene (add a marker to find it again), then write its [`Meter`]: the
 //! fill's width and color follow in [`MeterSystems::Sync`], before UI layout.
 
 use bevy::prelude::*;
@@ -9,7 +9,7 @@ use bevy::ui::UiSystems;
 use crate::theme::{DIM, INSET_BACKGROUND};
 
 /// How full a meter is (0 to 1) and the color of its fill.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq)]
 pub struct Meter {
     pub fraction: f32,
     pub color: Color,
@@ -46,28 +46,26 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// A meter of `size` (px), starting as `value`.
-pub fn meter(size: Vec2, value: Meter) -> impl Bundle {
-    (
-        Name::new("Meter"),
-        value,
+pub fn meter(size: Vec2, value: Meter) -> impl Scene {
+    bsn! {
+        Name("Meter")
+        value
         Node {
-            width: Val::Px(size.x),
-            height: Val::Px(size.y),
-            border: UiRect::all(Val::Px(1.0)),
-            ..default()
-        },
-        BorderColor::all(DIM),
-        BackgroundColor(INSET_BACKGROUND),
-        children![(
-            MeterFill,
+            width: {px(size.x)},
+            height: {px(size.y)},
+            border: {UiRect::all(px(1))},
+        }
+        ~{BorderColor::all(DIM)}
+        BackgroundColor(INSET_BACKGROUND)
+        Children [
+            MeterFill
             Node {
-                width: Val::Percent(value.fraction * 100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            BackgroundColor(value.color),
-        )],
-    )
+                width: {percent(value.fraction * 100.0)},
+                height: {percent(100)},
+            }
+            BackgroundColor({value.color})
+        ]
+    }
 }
 
 fn sync_meters(
@@ -95,11 +93,16 @@ mod tests {
     #[test]
     fn the_fill_follows_the_meter() {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins);
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::scene::ScenePlugin,
+        ));
         app.add_systems(PostUpdate, sync_meters);
         let meter_entity = app
             .world_mut()
-            .spawn(meter(Vec2::new(100.0, 10.0), Meter::new(1.0, DIM)))
+            .spawn_scene(meter(Vec2::new(100.0, 10.0), Meter::new(1.0, DIM)))
+            .expect("meter")
             .id();
         app.update();
         *app.world_mut().get_mut::<Meter>(meter_entity).unwrap() =

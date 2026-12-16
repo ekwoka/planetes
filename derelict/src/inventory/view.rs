@@ -116,67 +116,62 @@ pub fn corner_text(catalog: &ItemCatalog, item: &ItemInstance) -> String {
     }
 }
 
-/// Spawns a grid widget for `grid` in `area`.
-pub fn spawn_grid(
-    parent: &mut ChildSpawnerCommands,
-    catalog: &ItemCatalog,
-    grid: &Grid,
-    area: Area,
-    cell_px: f32,
-) {
+/// A grid widget for `grid` in `area`: its cells, then its items' blocks over them.
+pub fn grid(catalog: &ItemCatalog, grid: &Grid, area: Area, cell_px: f32) -> impl Scene + use<> {
     let size = grid.size();
-    parent
-        .spawn((
-            Name::new(format!("Grid {area:?}")),
-            DropTarget {
+    let name = Name::new(format!("Grid {area:?}"));
+    let target = DropTarget {
+        area,
+        cells: size,
+        is_grid: true,
+    };
+    let mut children: Vec<Box<dyn Scene>> = Vec::new();
+    for y in 0..size.y {
+        for x in 0..size.x {
+            children.push(Box::new(grid_cell(UVec2::new(x, y), cell_px)));
+        }
+    }
+    for placement in grid.iter() {
+        let cells_covered = placement.footprint(catalog);
+        children.push(Box::new(item_block(
+            catalog,
+            ItemBlockSpec {
                 area,
-                cells: size,
-                is_grid: true,
+                item: &placement.item,
+                pos: placement.pos,
+                cells: cells_covered,
+                draw_cells: cells_covered,
+                rotated: placement.rotated,
+                cell_px,
             },
-            ui::surface(
-                Node {
-                    width: px(size.x as f32 * cell_px),
-                    height: px(size.y as f32 * cell_px),
-                    ..default()
-                },
-                ui::INSET_BACKGROUND,
-            ),
-        ))
-        .with_children(|cells| {
-            for y in 0..size.y {
-                for x in 0..size.x {
-                    cells.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: px(x as f32 * cell_px),
-                            top: px(y as f32 * cell_px),
-                            width: px(cell_px),
-                            height: px(cell_px),
-                            border: UiRect::all(px(1)),
-                            ..default()
-                        },
-                        BorderColor::all(ui::GRID_LINE),
-                        Pickable::IGNORE,
-                    ));
-                }
-            }
-            for placement in grid.iter() {
-                let cells_covered = placement.footprint(catalog);
-                spawn_block(
-                    cells,
-                    catalog,
-                    ItemBlockSpec {
-                        area,
-                        item: &placement.item,
-                        pos: placement.pos,
-                        cells: cells_covered,
-                        draw_cells: cells_covered,
-                        rotated: placement.rotated,
-                        cell_px,
-                    },
-                );
-            }
-        });
+        )));
+    }
+    bsn! {
+        name
+        target
+        Node {
+            width: {px(size.x as f32 * cell_px)},
+            height: {px(size.y as f32 * cell_px)},
+        }
+        BackgroundColor({ui::INSET_BACKGROUND})
+        Children [ {children} ]
+    }
+}
+
+/// One outlined cell of a grid, at `cell`.
+fn grid_cell(cell: UVec2, cell_px: f32) -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: {px(cell.x as f32 * cell_px)},
+            top: {px(cell.y as f32 * cell_px)},
+            width: {px(cell_px)},
+            height: {px(cell_px)},
+            border: {UiRect::all(px(1))},
+        }
+        ~{BorderColor::all(ui::GRID_LINE)}
+        ~{Pickable::IGNORE}
+    }
 }
 
 struct ItemBlockSpec<'a> {
@@ -191,7 +186,8 @@ struct ItemBlockSpec<'a> {
     cell_px: f32,
 }
 
-fn spawn_block(parent: &mut ChildSpawnerCommands, catalog: &ItemCatalog, spec: ItemBlockSpec) {
+/// An item's block: its name (abbreviated to fit) over its corner text.
+fn item_block(catalog: &ItemCatalog, spec: ItemBlockSpec) -> impl Scene + use<> {
     let def = catalog.def_of(spec.item);
     let color = rarity_color(def.map_or(Rarity::Common, |def| def.rarity));
     let name = def.map_or_else(|| spec.item.def.to_string(), |def| def.name.clone());
@@ -200,182 +196,180 @@ fn spawn_block(parent: &mut ChildSpawnerCommands, catalog: &ItemCatalog, spec: I
     let chars = ((spec.draw_cells.x as f32 * spec.cell_px - 6.0) / (font * 0.6)).max(1.0) as usize;
     let label = abbreviate(&name, chars);
     let corner = corner_text(catalog, spec.item);
-    parent.spawn((
-        Name::new(format!("Item {name}")),
-        ItemBlock {
-            area: spec.area,
-            uid: spec.item.uid,
-            item: spec.item.clone(),
-            pos: spec.pos,
-            cells: spec.cells,
-            rotated: spec.rotated,
-            cell_px: spec.cell_px,
-            color,
-        },
+    let block = ItemBlock {
+        area: spec.area,
+        uid: spec.item.uid,
+        item: spec.item.clone(),
+        pos: spec.pos,
+        cells: spec.cells,
+        rotated: spec.rotated,
+        cell_px: spec.cell_px,
+        color,
+    };
+    let name = Name::new(format!("Item {name}"));
+    let (pos, draw, cell_px) = (spec.pos.as_vec2(), spec.draw_cells.as_vec2(), spec.cell_px);
+    bsn! {
+        name
+        block
         Node {
             position_type: PositionType::Absolute,
-            left: px(spec.pos.x as f32 * spec.cell_px + 1.0),
-            top: px(spec.pos.y as f32 * spec.cell_px + 1.0),
-            width: px(spec.draw_cells.x as f32 * spec.cell_px - 2.0),
-            height: px(spec.draw_cells.y as f32 * spec.cell_px - 2.0),
-            border: UiRect::all(px(1)),
-            padding: UiRect::axes(px(3), px(1)),
+            left: {px(pos.x * cell_px + 1.0)},
+            top: {px(pos.y * cell_px + 1.0)},
+            width: {px(draw.x * cell_px - 2.0)},
+            height: {px(draw.y * cell_px - 2.0)},
+            border: {UiRect::all(px(1))},
+            padding: {UiRect::axes(px(3), px(1))},
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
-            overflow: Overflow::clip(),
-            ..default()
-        },
-        BackgroundColor(color),
-        BorderColor::all(color.lighter(0.15)),
-        children![
-            ui::text(label, font, ui::TEXT),
-            (
-                ui::text(corner, font, ui::ACCENT),
-                Node {
-                    align_self: AlignSelf::FlexEnd,
-                    ..default()
-                },
-            ),
-        ],
-    ));
+            overflow: {Overflow::clip()},
+        }
+        BackgroundColor(color)
+        ~{BorderColor::all(color.lighter(0.15))}
+        Children [
+            @ui::text(label, font, ui::TEXT)
+            --
+            @ui::text(corner, font, ui::ACCENT)
+            Node { align_self: AlignSelf::FlexEnd }
+        ]
+    }
 }
 
-/// Spawns a slot widget: `caption` over a box of `size` cells holding `item`.
-pub fn spawn_slot(
-    parent: &mut ChildSpawnerCommands,
+/// A slot widget: `caption` over a box of `size` cells holding `item`.
+fn slot(
     catalog: &ItemCatalog,
     caption: &str,
     item: Option<&ItemInstance>,
     area: Area,
     size: UVec2,
     cell_px: f32,
-) {
-    parent.spawn(ui::column(2.0)).with_children(|column| {
-        column.spawn(ui::text(caption.to_owned(), ui::font::CAPTION, ui::DIM));
-        column
-            .spawn((
-                Name::new(format!("Slot {area:?}")),
-                DropTarget {
+) -> impl Scene + use<> {
+    let caption = caption.to_owned();
+    let name = Name::new(format!("Slot {area:?}"));
+    let target = DropTarget {
+        area,
+        cells: UVec2::ONE,
+        is_grid: false,
+    };
+    let content: Vec<_> = item
+        .map(|item| {
+            item_block(
+                catalog,
+                ItemBlockSpec {
                     area,
+                    item,
+                    pos: UVec2::ZERO,
                     cells: UVec2::ONE,
-                    is_grid: false,
+                    draw_cells: size,
+                    rotated: false,
+                    cell_px,
                 },
-                Node {
-                    width: px(size.x as f32 * cell_px),
-                    height: px(size.y as f32 * cell_px),
-                    border: UiRect::all(px(1)),
-                    ..default()
-                },
-                BorderColor::all(ui::SLOT_BORDER),
-                BackgroundColor(ui::INSET_BACKGROUND),
-            ))
-            .with_children(|slot| {
-                if let Some(item) = item {
-                    spawn_block(
-                        slot,
-                        catalog,
-                        ItemBlockSpec {
-                            area,
-                            item,
-                            pos: UVec2::ZERO,
-                            cells: UVec2::ONE,
-                            draw_cells: size,
-                            rotated: false,
-                            cell_px,
-                        },
-                    );
-                }
-            });
-    });
+            )
+        })
+        .into_iter()
+        .collect();
+    bsn! {
+        @ui::column(2.0)
+        Children [
+            @ui::text(caption, ui::font::CAPTION, ui::DIM)
+            --
+            name
+            target
+            Node {
+                width: {px(size.x as f32 * cell_px)},
+                height: {px(size.y as f32 * cell_px)},
+                border: {UiRect::all(px(1))},
+            }
+            ~{BorderColor::all(ui::SLOT_BORDER)}
+            BackgroundColor({ui::INSET_BACKGROUND})
+            Children [ {content} ]
+        ]
+    }
 }
 
-/// Spawns a whole loadout: hands, belt and back slots on the left, the pockets and the
-/// bag's grid on the right.
-pub fn spawn_loadout(
-    parent: &mut ChildSpawnerCommands,
-    catalog: &ItemCatalog,
-    loadout: &Loadout,
-    cell_px: f32,
-) {
-    parent
-        .spawn(Node {
-            align_items: AlignItems::FlexStart,
-            ..ui::cluster(cell_px * 0.8)
+/// A caption over a grid (or in place of a missing one), `gap` px below what is above.
+fn caption(value: String, gap: f32) -> impl Scene {
+    bsn! {
+        @ui::text(value, ui::font::CAPTION, ui::DIM)
+        Node { margin: {UiRect::top(px(gap))} }
+    }
+}
+
+/// A whole loadout: hands, belt and back slots on the left, the pockets and the bag's
+/// grid on the right.
+pub fn loadout(catalog: &ItemCatalog, loadout: &Loadout, cell_px: f32) -> impl Scene + use<> {
+    let hands = slot(
+        catalog,
+        "HANDS",
+        loadout.hands.as_ref(),
+        Area::Hands,
+        BIG_SLOT,
+        cell_px,
+    );
+    let belt: Vec<_> = loadout
+        .tool_belt
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            slot(
+                catalog,
+                &format!("BELT {}", index + 1),
+                item.as_ref(),
+                Area::Belt(index),
+                BELT_SLOT,
+                cell_px,
+            )
         })
-        .with_children(|row| {
-            row.spawn(ui::column(8.0)).with_children(|slots| {
-                spawn_slot(
-                    slots,
-                    catalog,
-                    "HANDS",
-                    loadout.hands.as_ref(),
-                    Area::Hands,
-                    BIG_SLOT,
-                    cell_px,
-                );
-                slots
-                    .spawn(Node {
-                        align_items: AlignItems::FlexStart,
-                        ..ui::cluster(4.0)
-                    })
-                    .with_children(|belt| {
-                        for (slot, item) in loadout.tool_belt.iter().enumerate() {
-                            spawn_slot(
-                                belt,
-                                catalog,
-                                &format!("BELT {}", slot + 1),
-                                item.as_ref(),
-                                Area::Belt(slot),
-                                BELT_SLOT,
-                                cell_px,
-                            );
-                        }
-                    });
-                spawn_slot(
-                    slots,
-                    catalog,
-                    "BACK",
-                    loadout.back.as_ref().map(|bag| bag.item()),
-                    Area::Back,
-                    BIG_SLOT,
-                    cell_px,
-                );
-            });
-            row.spawn(ui::column(4.0)).with_children(|grids| {
-                let size = loadout.pockets.size();
-                grids.spawn(ui::text(
-                    format!("POCKETS  {}x{}", size.x, size.y),
-                    ui::font::CAPTION,
-                    ui::DIM,
-                ));
-                spawn_grid(grids, catalog, &loadout.pockets, Area::Pockets, cell_px);
-                match &loadout.back {
-                    Some(bag) => {
-                        let size = bag.grid().size();
-                        let name = catalog
-                            .def_of(bag.item())
-                            .map_or_else(|| bag.item().def.to_string(), |d| d.name.to_uppercase());
-                        grids.spawn((
-                            ui::text(
-                                format!("{name}  {}x{}", size.x, size.y),
-                                ui::font::CAPTION,
-                                ui::DIM,
-                            ),
-                            ui::gap_above(6.0),
-                        ));
-                        spawn_grid(grids, catalog, bag.grid(), Area::Bag, cell_px);
-                    }
-                    None => {
-                        grids.spawn((
-                            ui::text(
-                                "No bag: drag one onto BACK to equip it",
-                                ui::font::CAPTION,
-                                ui::DIM,
-                            ),
-                            ui::gap_above(6.0),
-                        ));
-                    }
-                }
-            });
-        });
+        .collect();
+    let back = slot(
+        catalog,
+        "BACK",
+        loadout.back.as_ref().map(|bag| bag.item()),
+        Area::Back,
+        BIG_SLOT,
+        cell_px,
+    );
+    let pockets_size = loadout.pockets.size();
+    let pockets_caption = format!("POCKETS  {}x{}", pockets_size.x, pockets_size.y);
+    let pockets = grid(catalog, &loadout.pockets, Area::Pockets, cell_px);
+    let bag: Vec<Box<dyn Scene>> = match &loadout.back {
+        Some(bag) => {
+            let size = bag.grid().size();
+            let name = catalog
+                .def_of(bag.item())
+                .map_or_else(|| bag.item().def.to_string(), |d| d.name.to_uppercase());
+            vec![
+                Box::new(caption(format!("{name}  {}x{}", size.x, size.y), 6.0)),
+                Box::new(grid(catalog, bag.grid(), Area::Bag, cell_px)),
+            ]
+        }
+        None => vec![Box::new(caption(
+            "No bag: drag one onto BACK to equip it".to_owned(),
+            6.0,
+        ))],
+    };
+    bsn! {
+        @ui::cluster(cell_px * 0.8)
+        Node { align_items: AlignItems::FlexStart }
+        Children [
+            @ui::column(8.0)
+            Children [
+                @{hands}
+                --
+                @ui::cluster(4.0)
+                Node { align_items: AlignItems::FlexStart }
+                Children [ {belt} ]
+                --
+                @{back}
+            ]
+            --
+            @ui::column(4.0)
+            Children [
+                @ui::text(pockets_caption, ui::font::CAPTION, ui::DIM)
+                --
+                @{pockets}
+                --
+                {bag}
+            ]
+        ]
+    }
 }
