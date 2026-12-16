@@ -1,0 +1,59 @@
+// The D4/D5 station-environment screenshots linked from `derelict/PLAN.md`. Regenerate them
+// from the workspace root (the shot paths below are relative to the current directory):
+//
+//     DERELICT_AUTODEPLOY=1 PLANETES_SEED=22 PLANETES_NO_CEILINGS=1 \
+//     PLANETES_CAPTURE_SCRIPT=derelict/docs/screenshots/d4.capture.ron \
+//     cargo run -p derelict
+//
+// - `DERELICT_AUTODEPLOY=1` deploys a run at startup, generating the station (DERELICT
+//   only generates it on Deploy); the shots wait until its loot has settled.
+// - `PLANETES_SEED=22` fixes the station, its loot and its environment (planned from the
+//   layout's seed with the default `EnvSettings`). Seed 22 is the station of
+//   `plan.capture.ron`: one storey, about x -35..105, z -70..0. Its environment has 5 thin
+//   and 19 vacuum pieces (two breached rooms, at the far north and far east ends, flood the
+//   corridors around them), 7 live wires, 5 locked lockers and one sealed door. The poses
+//   below are for it.
+// - `PLANETES_NO_CEILINGS=1` draws no ceilings, so the shots see into the rooms. The lamp
+//   panels under the ceilings are still drawn: they show each piece's atmosphere color.
+(
+    shots: [
+        // Straight down over the whole station (top of the image is -Z): white lamps are
+        // pressurized pieces, amber thin, red vacuum.
+        (
+            wait: 1.0,
+            path: "derelict/docs/screenshots/atmosphere-overview.png",
+            camera: (
+                position: (35.0, 105.0, -27.0),
+                look_at: (35.0, 0.0, -27.5),
+                fov_degrees: 50.0,
+            ),
+            hide_ui: true,
+        ),
+        // Into the deepest room (x 95..105, z -35..-25, vented), from above its south-west
+        // corner: a hull breach on the west wall, a live wire on the floor in front of it,
+        // and a locked locker against the east wall.
+        (
+            wait: 0.5,
+            path: "derelict/docs/screenshots/hazards.png",
+            camera: (
+                position: (97.0, 7.5, -25.5),
+                look_at: (101.0, 1.0, -31.5),
+                fov_degrees: 80.0,
+            ),
+            hide_ui: true,
+        ),
+        // Inside a thin (amber) observation room (x 55..75, z -25..-15), looking south at
+        // a doorway in its south wall, welded shut.
+        (
+            wait: 0.5,
+            path: "derelict/docs/screenshots/sealed-door.png",
+            camera: (
+                position: (61.0, 4.5, -22.5),
+                look_at: (57.5, 2.2, -15.0),
+                fov_degrees: 60.0,
+            ),
+            hide_ui: true,
+        ),
+    ],
+    exit: true,
+)

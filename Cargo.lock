@@ -2926,6 +2926,27 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 [[package]]
 name = "derelict"
 version = "0.0.2"
+dependencies = [
+ "avian3d",
+ "bevy",
+ "bevy_ahoy",
+ "bevy_enhanced_input",
+ "getrandom 0.4.4",
+ "planetes_capture",
+ "planetes_character",
+ "planetes_equipment",
+ "planetes_inventory",
+ "planetes_items",
+ "planetes_market",
+ "planetes_props",
+ "planetes_station",
+ "planetes_station_env",
+ "planetes_station_gen",
+ "planetes_vitals",
+ "rand 0.10.4",
+ "ron",
+ "serde",
+]
 
 [[package]]
 name = "derive-where"
@@ -5569,18 +5590,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
+name = "planetes_capture"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "planetes_character"
 version = "0.1.0"
 dependencies = [
  "avian3d",
  "bevy_ahoy",
  "bevy_app",
+ "bevy_asset",
  "bevy_ecs",
  "bevy_enhanced_input",
  "bevy_gc_mouse",
  "bevy_input",
  "bevy_scene",
+ "bevy_state",
+ "bevy_time",
  "bevy_transform",
+ "bevy_window",
 ]
 
 [[package]]
@@ -5597,10 +5631,77 @@ dependencies = [
 ]
 
 [[package]]
+name = "planetes_equipment"
+version = "0.1.0"
+dependencies = [
+ "avian3d",
+ "bevy",
+ "bevy_ahoy",
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_enhanced_input",
+ "bevy_math",
+ "bevy_time",
+ "bevy_transform",
+ "planetes_character",
+ "planetes_items",
+ "planetes_props",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "planetes_input"
 version = "0.1.0"
 dependencies = [
  "bevy",
+]
+
+[[package]]
+name = "planetes_inventory"
+version = "0.1.0"
+dependencies = [
+ "bevy_math",
+ "planetes_items",
+ "ron",
+ "serde",
+]
+
+[[package]]
+name = "planetes_items"
+version = "0.1.0"
+dependencies = [
+ "bevy_app",
+ "bevy_asset",
+ "bevy_math",
+ "bevy_reflect",
+ "rand 0.10.4",
+ "ron",
+ "serde",
+]
+
+[[package]]
+name = "planetes_market"
+version = "0.1.0"
+dependencies = [
+ "planetes_items",
+ "ron",
+ "serde",
+]
+
+[[package]]
+name = "planetes_props"
+version = "0.1.0"
+dependencies = [
+ "avian3d",
+ "bevy",
+ "bevy_ahoy",
+ "bevy_ui_anchor",
+ "bevy_ui_html",
+ "planetes_character",
+ "planetes_items",
+ "ron",
+ "serde",
 ]
 
 [[package]]
@@ -5611,15 +5712,13 @@ dependencies = [
  "bevy",
  "bevy_ahoy",
  "bevy_enhanced_input",
- "bevy_gc_mouse",
- "bevy_ui_anchor",
- "bevy_ui_html",
  "getrandom 0.4.4",
+ "planetes_capture",
  "planetes_character",
  "planetes_editor",
+ "planetes_props",
+ "planetes_station",
  "planetes_station_gen",
- "rand 0.10.4",
- "serde",
 ]
 
 [[package]]
@@ -5627,6 +5726,35 @@ name = "planetes_scene_state"
 version = "0.0.2"
 dependencies = [
  "bevy",
+]
+
+[[package]]
+name = "planetes_station"
+version = "0.1.0"
+dependencies = [
+ "avian3d",
+ "bevy",
+ "bevy_ahoy",
+ "bevy_enhanced_input",
+ "planetes_capture",
+ "planetes_character",
+ "planetes_items",
+ "planetes_props",
+ "planetes_station_env",
+ "planetes_station_gen",
+ "planetes_vitals",
+ "rand 0.10.4",
+]
+
+[[package]]
+name = "planetes_station_env"
+version = "0.1.0"
+dependencies = [
+ "bevy_math",
+ "planetes_station_gen",
+ "rand 0.10.4",
+ "ron",
+ "serde",
 ]
 
 [[package]]
@@ -5638,6 +5766,19 @@ dependencies = [
  "bevy_math",
  "bevy_reflect",
  "rand 0.10.4",
+ "ron",
+ "serde",
+]
+
+[[package]]
+name = "planetes_vitals"
+version = "0.1.0"
+dependencies = [
+ "avian3d",
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_time",
+ "planetes_station_env",
  "ron",
  "serde",
 ]

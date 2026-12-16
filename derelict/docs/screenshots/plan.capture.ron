@@ -1,0 +1,58 @@
+// The screenshots linked from `derelict/PLAN.md`. Regenerate them from the workspace root
+// (the shot paths below are relative to the current directory):
+//
+//     DERELICT_AUTODEPLOY=1 PLANETES_SEED=22 PLANETES_NO_CEILINGS=1 PLANETES_SHOW_ALL_LABELS=1 \
+//     PLANETES_CAPTURE_SCRIPT=derelict/docs/screenshots/plan.capture.ron \
+//     cargo run -p derelict
+//
+// - `DERELICT_AUTODEPLOY=1` deploys a run at startup (DERELICT generates the station only
+//   when a run deploys; without it the capture would show the hub), and every shot waits
+//   until that station has been generated and its loot has settled.
+// - `PLANETES_SEED=22` fixes the station (and its loot). Seed 22 is a
+//   one-storey station of 11 rooms spanning about x -35..105, z -70..0 (the landing pad is
+//   x -5..10, z 0..15, the entrance door at (2.5, 0, 0)). The poses below are for it.
+// - `PLANETES_NO_CEILINGS=1` draws no ceilings, so the overhead shots see into the rooms.
+// - `PLANETES_SHOW_ALL_LABELS=1` shows every item's floating label, not just the aimed-at one.
+//   Labels are drawn in posed shots too (`planetes_station` lends the label camera marker
+//   to the capture camera), and `hide_ui` doesn't hide them: bevy_ui_anchor rewrites their
+//   visibility every frame. `hide_ui` still hides the rest of the HUD.
+(
+    shots: [
+        // Straight down over the whole station, the pad and the ship (top of the image is
+        // -Z).
+        (
+            wait: 1.0,
+            path: "derelict/docs/screenshots/station-overview.png",
+            camera: (
+                position: (35.0, 112.0, -25.0),
+                look_at: (35.0, 0.0, -25.5),
+                fov_degrees: 50.0,
+            ),
+            hide_ui: true,
+        ),
+        // Above an observation room (x 55..75, z -25..-15) with loot at two spots, and
+        // its labels.
+        (
+            wait: 0.5,
+            path: "derelict/docs/screenshots/loot-room.png",
+            camera: (
+                position: (66.0, 17.0, -11.0),
+                look_at: (66.0, 0.0, -20.0),
+                fov_degrees: 60.0,
+            ),
+            hide_ui: true,
+        ),
+        // From behind and above the ship on the pad, looking down the corridors and rooms.
+        (
+            wait: 0.5,
+            path: "derelict/docs/screenshots/station-depth.png",
+            camera: (
+                position: (-4.0, 42.0, 40.0),
+                look_at: (34.0, 0.0, -30.0),
+                fov_degrees: 60.0,
+            ),
+            hide_ui: true,
+        ),
+    ],
+    exit: true,
+)

@@ -1,0 +1,31 @@
+[package]
+name = "planetes_station"
+description = "Gray-box space station builder: geometry, landing pad and seeded loot over planetes_station_gen layouts"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Local Packages
+planetes_capture.workspace = true
+planetes_character.workspace = true
+planetes_items.workspace = true
+planetes_props.workspace = true
+planetes_station_gen.workspace = true
+planetes_station_env.workspace = true
+# Only for the `AtmosphereVolume` component the room volumes carry.
+planetes_vitals.workspace = true
+
+# The `bevy` umbrella rather than subcrates: avian3d and bevy_ahoy depend on it anyway.
+bevy.workspace = true
+bevy_ahoy.workspace = true
+bevy_enhanced_input.workspace = true
+
+# Physics
+avian3d.workspace = true
+
+rand.workspace = true
+
+[lints]
+workspace = true

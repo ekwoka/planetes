@@ -1,0 +1,39 @@
+// A capture script for the planetes sandbox. Run it with
+//
+//     PLANETES_CAPTURE_SCRIPT=planetes_capture/examples/sandbox.capture.ron cargo run
+//
+// The file is a `CaptureScript`: `(shots: [...], exit: bool)`, or just the list of shots
+// `[...]` (which exits after the last one). Paths are relative to the current directory;
+// missing directories are created. `Option` fields may leave out `Some(...)`.
+(
+    shots: [
+        // The player's view, after assets have loaded and physics has settled.
+        (
+            // Seconds after the previous shot (here: after startup). Only counts while no
+            // entity has `CaptureHold`. Default 0.
+            wait: 3.0,
+            // Where to save; the extension picks the format.
+            path: "screenshots/sandbox-player.png",
+            // No `camera`: the normal game view, UI included.
+        ),
+        // High above the landing pad, looking down at it and the station's entrance.
+        // The pad spans about x -5..10, z 0..15 with its top at y = 0; the entrance door
+        // is at (2.5, 0, 0) and the station extends in -Z from there.
+        (
+            wait: 0.5,
+            path: "screenshots/sandbox-overhead.png",
+            // A dedicated capture camera; every other camera is off for this shot.
+            camera: (
+                position: (2.5, 26.0, 24.0),
+                look_at: (2.5, 0.0, 4.0),
+                // Vertical field of view in degrees. Default 45.
+                fov_degrees: 50.0,
+            ),
+            // Hide all root UI nodes for this shot. Default false.
+            hide_ui: true,
+        ),
+    ],
+    // Exit with `AppExit::Success` after the last shot (default true).
+    // `PLANETES_CAPTURE_EXIT=0` overrides it.
+    exit: true,
+)

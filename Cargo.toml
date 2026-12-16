@@ -1,5 +1,5 @@
 [workspace]
-members = ["avian_bullet_trajectory", "bevy_gc_mouse", "bevy_ui_html", "bevy_ui_html_macro", "derelict", "planetes_character", "planetes_editor", "planetes_input", "planetes_scene_state", "planetes_station_gen", "vendor/bevy_file_dialog"]
+members = ["avian_bullet_trajectory", "bevy_gc_mouse", "bevy_ui_html", "bevy_ui_html_macro", "derelict", "planetes_capture", "planetes_character", "planetes_editor", "planetes_equipment", "planetes_input", "planetes_inventory", "planetes_items", "planetes_market", "planetes_props", "planetes_scene_state", "planetes_station", "planetes_station_env", "planetes_station_gen", "planetes_vitals", "vendor/bevy_file_dialog"]
 
 [workspace.package]
 authors = ["Eric Kwoka <43540491+ekwoka@users.noreply.github.com>"]
@@ -12,11 +12,20 @@ avian_bullet_trajectory = { path = "avian_bullet_trajectory" }
 bevy_gc_mouse = { path = "bevy_gc_mouse" }
 bevy_ui_html = { path = "bevy_ui_html", features = ["feathers", "propagate"] }
 bevy_ui_html_macro = { path = "bevy_ui_html_macro" }
+planetes_capture = { path = "planetes_capture" }
 planetes_character = { path = "planetes_character" }
 planetes_scene_state = { path = "planetes_scene_state" }
 planetes_editor = { path = "planetes_editor" }
+planetes_equipment = { path = "planetes_equipment" }
 planetes_input = { path = "planetes_input" }
+planetes_inventory = { path = "planetes_inventory" }
+planetes_items = { path = "planetes_items" }
+planetes_market = { path = "planetes_market" }
+planetes_props = { path = "planetes_props" }
+planetes_station = { path = "planetes_station" }
+planetes_station_env = { path = "planetes_station_env" }
 planetes_station_gen = { path = "planetes_station_gen" }
+planetes_vitals = { path = "planetes_vitals" }
 
 bevy = { version = "0.20", features = [
     "serialize",
@@ -31,6 +40,7 @@ bevy_input = { version = "0.20", default-features = false, features = ["std", "m
 bevy_math = { version = "0.20", default-features = false, features = ["std"] }
 bevy_reflect = { version = "0.20", default-features = false, features = ["std"] }
 bevy_scene = { version = "0.20", default-features = false }
+bevy_state = { version = "0.20", default-features = false, features = ["std", "bevy_app"] }
 bevy_time = { version = "0.20", default-features = false, features = ["std"] }
 bevy_transform = { version = "0.20", default-features = false, features = ["std", "bevy-support"] }
 bevy_window = { version = "0.20", default-features = false, features = ["std"] }
@@ -101,21 +111,18 @@ rust-version.workspace = true
 [dependencies]
 # Local Packages
 planetes_editor = { workspace = true, optional = true, features = ["avian"] }
-bevy_ui_html.workspace = true
+planetes_capture.workspace = true
 planetes_character.workspace = true
+planetes_props.workspace = true
+planetes_station.workspace = true
 planetes_station_gen.workspace = true
-bevy_gc_mouse.workspace = true
 
 bevy.workspace = true
 bevy_enhanced_input.workspace = true
 bevy_ahoy.workspace = true
-bevy_ui_anchor.workspace = true
 
 # Physics
 avian3d.workspace = true
-
-serde.workspace = true
-rand.workspace = true
 
 [features]
 # Default to a native dev build.

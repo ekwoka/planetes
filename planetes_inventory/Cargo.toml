@@ -1,0 +1,19 @@
+[package]
+name = "planetes_inventory"
+description = "Grid inventories: rotatable item footprints, stacks, bags, a loadout and a stash"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Only the pure item data: no `bevy` feature needed here.
+planetes_items = { workspace = true, default-features = false }
+bevy_math = { workspace = true, features = ["serialize"] }
+serde.workspace = true
+
+[dev-dependencies]
+ron.workspace = true
+
+[lints]
+workspace = true

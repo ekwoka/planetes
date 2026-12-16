@@ -1,0 +1,26 @@
+// The D5 scanner screenshot linked from `derelict/PLAN.md`. Regenerate it from the
+// workspace root (the shot path below is relative to the current directory):
+//
+//     DERELICT_AUTODEPLOY=1 PLANETES_SEED=22 \
+//     DERELICT_DEBUG_TELEPORT=74,2.2,-16.2,62 DERELICT_DEBUG_SCAN=4.5 \
+//     PLANETES_CAPTURE_SCRIPT=derelict/docs/screenshots/scanner.capture.ron \
+//     cargo run -p derelict
+//
+// - Seed 22's observation room (x 55..75, z -25..-15, thin air; `plan.capture.ron`'s
+//   loot room). The player stands in the pressurized hallway at its north-east door,
+//   looking in: a sealed door, a locked locker, loose loot and a heavy server rack.
+// - `DERELICT_DEBUG_SCAN=4.5` pulses the scanner at the player 4.5 s into the run (after
+//   the station's loot has settled, which the capture waits for), as a scanner press
+//   would, without equipping one.
+// - The shot is the player's view a second into the pulse: item labels (name, rarity,
+//   value), the sealed door's and hazards' labels and each nearby room's air, all through
+//   walls, and the SCAN countdown in the HUD.
+(
+    shots: [
+        (
+            wait: 1.5,
+            path: "derelict/docs/screenshots/scanner.png",
+        ),
+    ],
+    exit: true,
+)

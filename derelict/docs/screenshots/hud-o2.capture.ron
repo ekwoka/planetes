@@ -1,0 +1,26 @@
+// The D4 survival-HUD screenshot linked from `derelict/PLAN.md`. Regenerate it from the
+// workspace root (the shot path below is relative to the current directory):
+//
+//     DERELICT_AUTODEPLOY=1 PLANETES_SEED=22 \
+//     DERELICT_DEBUG_TELEPORT=99,2.2,-27,60 DERELICT_DEBUG_OXYGEN=0.22 DERELICT_DEBUG_SUIT=0.7 \
+//     PLANETES_CAPTURE_SCRIPT=derelict/docs/screenshots/hud-o2.capture.ron \
+//     cargo run -p derelict
+//
+// - `DERELICT_AUTODEPLOY=1` skips the hub; `PLANETES_SEED=22` is the station of
+//   `d4.capture.ron`, whose deepest room (x 95..105, z -35..-25) is vented by a hull
+//   breach on its west wall.
+// - The `DERELICT_DEBUG_*` variables (see `derelict/src/debug_env.rs`) put the player in
+//   that room facing the breach, with 22 % of the tank (below the 30 % warning) and a
+//   torn suit (70 %).
+// - The shot is the player's own view (no camera pose), so the HUD shows: the O2 bar and
+//   time left at the current drain, AIR VACUUM in red, the suit leaking, and the flashing
+//   O2 LOW warning with the canister hint.
+(
+    shots: [
+        (
+            wait: 0.5,
+            path: "derelict/docs/screenshots/hud-o2.png",
+        ),
+    ],
+    exit: true,
+)

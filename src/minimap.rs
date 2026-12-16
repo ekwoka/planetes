@@ -36,7 +36,7 @@
 //!
 //! # Camera
 //!
-//! Like the floating labels (see [`labels`](crate::labels)), the minimap is rendered on the
+//! Like the floating labels (see [`labels`](planetes_props::labels)), the minimap is rendered on the
 //! [`UICamera`] through [`UiTargetCamera`], set every frame if missing or stale, rather than
 //! on Bevy's default UI camera, which can be another camera (the editor's, for example).
 //! With the `editor` feature, the minimap is hidden while the editor is in
@@ -48,8 +48,8 @@ use bevy::ui::UiSystems;
 use planetes_editor::EditorMode;
 use planetes_station_gen::{DoorState, RoomKind, StationLayout, cell_min};
 
-use crate::UICamera;
-use crate::station::{self, CurrentStation, StationSettings};
+use planetes_props::UICamera;
+use planetes_station::{self as station, CurrentStation, StationSettings};
 
 /// Which corner of the screen the minimap sits in.
 pub const MINIMAP_CORNER: MinimapCorner = MinimapCorner::TopRight;
@@ -591,7 +591,7 @@ fn update_player_marker(
 }
 
 /// Renders the minimap on the [`UICamera`] via [`UiTargetCamera`]; see
-/// `target_label_camera` in [`labels`](crate::labels) for why this runs every frame.
+/// `target_label_camera` in [`labels`](planetes_props::labels) for why this runs every frame.
 fn target_minimap_camera(
     camera: Single<Entity, With<UICamera>>,
     roots: Query<(Entity, Option<&UiTargetCamera>), With<MinimapRoot>>,

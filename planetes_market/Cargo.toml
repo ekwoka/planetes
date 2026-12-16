@@ -1,0 +1,23 @@
+[package]
+name = "planetes_market"
+description = "A dynamic quick-sell price model: per-item and per-tag price indices, in-batch sale pressure and a seeded per-run tick"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+# `items` feature: `Priced` for `planetes_items::ItemDef` and sale lines built from item
+# instances. Only the pure item data: no `bevy` feature.
+planetes_items = { workspace = true, default-features = false, optional = true }
+
+[features]
+items = ["dep:planetes_items"]
+
+[dev-dependencies]
+ron.workspace = true
+
+[lints]
+workspace = true

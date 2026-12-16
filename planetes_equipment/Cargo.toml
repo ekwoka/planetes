@@ -1,0 +1,34 @@
+[package]
+name = "planetes_equipment"
+description = "What's in the player's hands and how it's used: the equipped slot, Use/AltUse, charge and the hands rule"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Local Packages
+planetes_character.workspace = true
+planetes_items = { workspace = true, default-features = false }
+# Only for `pickup_query_filter`, so tool rays see exactly what the pickup actor sees.
+planetes_props.workspace = true
+
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+bevy_time.workspace = true
+bevy_transform.workspace = true
+bevy_enhanced_input.workspace = true
+bevy_ahoy.workspace = true
+serde.workspace = true
+
+# Physics
+avian3d.workspace = true
+
+[dev-dependencies]
+# Headless test apps: `MinimalPlugins`, input, assets and meshes for avian.
+bevy.workspace = true
+ron.workspace = true
+
+[lints]
+workspace = true

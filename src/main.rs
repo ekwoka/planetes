@@ -13,17 +13,7 @@
 // Disable console on Windows for non-dev builds.
 #![cfg_attr(not(feature = "dev"), windows_subsystem = "windows")]
 
-mod cursor;
-mod fall_reset;
-mod hold;
-mod labels;
 mod minimap;
-mod pickup;
-mod pickup_target;
-mod props;
-mod push_limit;
-mod smoothing;
-mod station;
 
 use avian3d::prelude::*;
 use bevy::gltf::GltfPlugin;
@@ -34,17 +24,11 @@ use bevy::{
     prelude::*,
 };
 use bevy_ahoy::AhoyPlugins;
-use bevy_ahoy::camera::CharacterControllerCamera;
-use bevy_ahoy::pickup::prelude::{
-    AvianPickupActor, AvianPickupActorHoldConfig, AvianPickupActorPullConfig,
-};
 use bevy_enhanced_input::prelude::EnhancedInputPlugin;
-
-use planetes_character::player;
-
-use crate::pickup::{
-    HOLD_ANGULAR_EASING, HOLD_DISTANCE, HOLD_PITCH_LIMIT, MAX_PICKUP_MASS, pickup_query_filter,
-};
+#[cfg(feature = "editor")]
+use planetes_character::cursor::{CaptureAllowed, CursorSystems};
+#[cfg(feature = "editor")]
+use planetes_editor::EditorMode;
 
 /// Runs the Sandbox
 fn main() -> AppExit {
@@ -95,76 +79,44 @@ impl Plugin for AppPlugin {
         ));
         // Must be added after `EnhancedInputPlugin` (see `planetes_character`'s docs).
         app.add_plugins(planetes_character::plugin);
-        app.add_plugins(hold::plugin);
-        app.add_plugins(push_limit::plugin);
-        app.add_plugins(cursor::plugin);
-        app.add_plugins(labels::plugin);
-        app.add_plugins(pickup_target::plugin);
+        app.add_plugins(planetes_capture::CapturePlugin);
+        // Props, holding them, push limits, floating labels and pickup targeting.
+        app.add_plugins(planetes_props::plugin);
+        app.add_plugins(planetes_character::cursor::plugin);
         // Add other plugins.
         #[cfg(feature = "editor")]
-        app.add_plugins(planetes_editor::plugin);
+        {
+            app.add_plugins(planetes_editor::plugin);
+            // The editor's edit mode counts as being in a menu: no cursor capture.
+            app.add_systems(
+                PreUpdate,
+                allow_capture_in_view_mode.in_set(CursorSystems::Gate),
+            );
+        }
         app.insert_resource(DirectionalLightShadowMap { size: 4096 });
-        // Space: nearly black, so the station's own lights do the work.
-        app.insert_resource(ClearColor(Color::srgb(0.004, 0.005, 0.012)));
-        // Spawn the main camera.
-        app.add_systems(Startup, (spawn_level, spawn_camera));
-        app.add_plugins(props::plugin);
+        app.insert_resource(ClearColor(planetes_station::SPACE_COLOR));
+        // The level's lighting, and the player (with its camera) on the landing pad.
+        app.add_systems(Startup, (spawn_level, planetes_station::spawn_player));
         // The landing pad, its button and the generated station.
-        app.add_plugins(station::plugin);
+        app.add_plugins(planetes_station::plugin);
         // The minimap of the station, in a corner of the screen.
         app.add_plugins(minimap::plugin);
-        app.add_plugins(smoothing::plugin);
     }
 }
 
-/// Identifies the camera to be used for Anchored UI Elements from bevy_ui_anchor::AnchorUiPlugin
-#[derive(Component, Default, Clone)]
-struct UICamera;
-
-/// Spawns the player, on the landing pad facing the station's entrance, and its camera.
-fn spawn_camera(settings: Res<station::StationSettings>, mut commands: Commands) {
-    let spawn = station::player_spawn(&settings);
-    commands.spawn_scene(bsn! {
-        #Player
-        @player()
-        spawn
-        CharacterControllerCamera[
-            #Camera
-            Camera {
-                order: 2,
-                is_active: true
-            }
-            Camera3d
-            UICamera
-            // The camera is the avian_pickup actor (ahoy requires it on `CharacterControllerCameraOf`).
-            // It sits inside the player capsule, so its queries must skip the player's own
-            // collider. Held props don't collide with the player (see `hold`); the hold
-            // constants are about looks and reaching other props (see `pickup`).
-            // (`actor_filter` is unused by avian_pickup 0.7, so it keeps its default.)
-            AvianPickupActor {
-                prop_filter: {pickup_query_filter()},
-                obstacle_filter: {pickup_query_filter()},
-                pull: AvianPickupActorPullConfig { max_prop_mass: MAX_PICKUP_MASS },
-                hold: AvianPickupActorHoldConfig {
-                    preferred_distance: HOLD_DISTANCE,
-                    pitch_range: {-HOLD_PITCH_LIMIT..=HOLD_PITCH_LIMIT},
-                    angular_velocity_easing: HOLD_ANGULAR_EASING,
-                },
-            }
-        ]
-    });
+/// Spawns the level's lighting. The ground is the landing pad (see `planetes_station`).
+fn spawn_level(mut commands: Commands) {
+    commands.spawn_scene(planetes_station::starlight());
 }
 
-/// Spawns the level's lighting. The ground is the landing pad (see [`station`]).
-fn spawn_level(mut commands: Commands) {
-    commands.spawn_scene(bsn! {
-        DirectionalLight {
-            color: Color::srgb(0.65, 0.75, 0.90),
-            illuminance: 800.0,
-            shadow_maps_enabled: false,
-        }
-        Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_3,))
-    });
+/// Lets the cursor be captured only while the editor is in [`EditorMode::View`].
+#[cfg(feature = "editor")]
+fn allow_capture_in_view_mode(
+    editor: Option<Res<State<EditorMode>>>,
+    mut allowed: ResMut<CaptureAllowed>,
+) {
+    let view = editor.is_some_and(|mode| *mode.get() == EditorMode::View);
+    allowed.set_if_neq(CaptureAllowed(view));
 }
 
 /// Creates the default image sampler to allow textures to be tiled.

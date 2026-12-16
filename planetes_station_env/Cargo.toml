@@ -1,0 +1,21 @@
+[package]
+name = "planetes_station_env"
+description = "What is wrong with each room of a generated station: atmosphere, hazards and sealed doors"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Pure: only the layout types, not the `bevy` asset/loader feature.
+planetes_station_gen = { workspace = true, default-features = false }
+# `serialize` lets `StationEnv` and `HazardSpawn` use `IVec3`.
+bevy_math = { workspace = true, features = ["serialize"] }
+serde.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+ron.workspace = true
+
+[lints]
+workspace = true

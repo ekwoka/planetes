@@ -1,0 +1,526 @@
+#![enable(implicit_some)]
+// Default item catalog for `planetes_items`.
+//
+// `implicit_some` (above) lets optional fields be written bare: `size: (2, 1)` instead of
+// `size: Some((2, 1))`. Leave an optional field out for `None`.
+//
+// Item fields:
+//   id          Stable id, unique, snake_case. Saves, prices and loot tables use it, so
+//               renaming one breaks them.
+//   name        Display name.
+//   description Flavor text (optional).
+//   category    Material, Component, Data, Consumable, Tool, Container, Gear or Junk.
+//   rarity      Common (default), Uncommon, Rare or Exotic. Loot tables scale weights per
+//               rarity by room depth.
+//   base_value  Credits for one item, before the market's price index.
+//   mass        Kilograms for one item.
+//   size        Grid footprint (width, height) in cells, unrotated; items can be rotated in
+//               a grid. Leave out for hand-carry-only items (too big for any bag).
+//   stack       Max items per stack (default 1).
+//   prop        Key of the prop shape the world draws the item as (owned by the props crate).
+//   tags        Buckets for the market, crafting and loot (optional).
+//   container   Bag grid (width, height). Required on Container, rejected elsewhere.
+//   tool        (kind: Cutter | Scanner | PatchKit, max_charge, use_cost,
+//               consumed_when_empty). Required on Tool, rejected elsewhere. A fresh tool
+//               starts at max_charge; each use spends use_cost.
+//   consumable  (oxygen, suit_repair, health, charges), all optional. Required on
+//               Consumable, rejected elsewhere. With charges > 1 the item can't stack.
+//
+// Rough scale: pockets are 4x2, a sling bag 4x3, a backpack 6x5, the stash 10x20. Loose
+// props in the sandbox weigh up to 10 kg; anything 20 kg or more (MAX_PICKUP_MASS) is a heavy prop you push.
+(
+    items: [
+        // ---------------------------------------------------------------- Materials
+
+        (
+            id: "scrap_metal",
+            name: "Scrap Metal",
+            description: "Bent plating and brackets. Sold by the kilo.",
+            category: Material,
+            base_value: 8,
+            mass: 1.5,
+            size: (1, 1),
+            stack: 10,
+            prop: "scrap_metal",
+            tags: ["metal", "salvage"],
+        ),
+        (
+            id: "copper_wire",
+            name: "Copper Wire",
+            description: "A coil of stripped cabling.",
+            category: Material,
+            base_value: 12,
+            mass: 0.5,
+            size: (1, 1),
+            stack: 10,
+            prop: "copper_wire",
+            tags: ["metal", "conductor"],
+        ),
+        (
+            id: "polymer_sheet",
+            name: "Polymer Sheet",
+            description: "Flexible insulation panel, still usable.",
+            category: Material,
+            base_value: 10,
+            mass: 0.8,
+            size: (2, 1),
+            stack: 5,
+            prop: "polymer_sheet",
+            tags: ["polymer"],
+        ),
+
+        // ---------------------------------------------------------------- Components
+
+        (
+            id: "circuit_board",
+            name: "Circuit Board",
+            category: Component,
+            rarity: Uncommon,
+            base_value: 45,
+            mass: 0.3,
+            size: (2, 1),
+            stack: 4,
+            prop: "circuit_board",
+            tags: ["electronics"],
+        ),
+        (
+            id: "servo",
+            name: "Servo",
+            category: Component,
+            rarity: Uncommon,
+            base_value: 60,
+            mass: 1.2,
+            size: (1, 2),
+            stack: 2,
+            prop: "servo",
+            tags: ["mechanical"],
+        ),
+        (
+            id: "power_cell",
+            name: "Power Cell",
+            description: "A charged cell. Handle with care.",
+            category: Component,
+            rarity: Uncommon,
+            base_value: 80,
+            mass: 2.0,
+            size: (1, 2),
+            stack: 3,
+            prop: "power_cell",
+            tags: ["energy"],
+        ),
+        // Too big for any bag: carry it to the ship by hand.
+        (
+            id: "server_rack",
+            name: "Server Rack",
+            description: "A full rack of station compute. Heavy, awkward, valuable.",
+            category: Component,
+            rarity: Rare,
+            base_value: 700,
+            mass: 90.0,
+            prop: "server_rack",
+            tags: ["electronics", "large"],
+        ),
+        (
+            id: "reactor_core",
+            name: "Reactor Core",
+            description: "A small fusion core, still warm.",
+            category: Component,
+            rarity: Exotic,
+            base_value: 1500,
+            mass: 140.0,
+            prop: "reactor_core",
+            tags: ["energy", "large", "hazardous"],
+        ),
+
+        // ---------------------------------------------------------------- Data
+
+        (
+            id: "data_chip",
+            name: "Data Chip",
+            category: Data,
+            rarity: Rare,
+            base_value: 150,
+            mass: 0.05,
+            size: (1, 1),
+            stack: 5,
+            prop: "data_chip",
+            tags: ["data"],
+        ),
+        (
+            id: "black_box",
+            name: "Black Box",
+            description: "The station's flight recorder. Someone will pay to know what happened.",
+            category: Data,
+            rarity: Rare,
+            base_value: 400,
+            mass: 6.0,
+            size: (2, 2),
+            prop: "black_box",
+            tags: ["data", "salvage"],
+        ),
+
+        // ---------------------------------------------------------------- Consumables
+
+        (
+            id: "o2_canister",
+            name: "O2 Canister",
+            description: "Refills the suit's oxygen.",
+            category: Consumable,
+            base_value: 30,
+            mass: 1.5,
+            size: (1, 2),
+            stack: 3,
+            prop: "o2_canister",
+            tags: ["oxygen", "survival"],
+            consumable: (oxygen: 90.0),
+        ),
+
+        // ---------------------------------------------------------------- Tools
+
+        (
+            id: "cutter",
+            name: "Plasma Cutter",
+            description: "Cuts welded doors, locks and live cabling. Burns fuel.",
+            category: Tool,
+            rarity: Uncommon,
+            base_value: 220,
+            mass: 3.5,
+            size: (3, 1),
+            prop: "cutter",
+            tags: ["tool"],
+            tool: (kind: Cutter, max_charge: 100.0, use_cost: 5.0),
+        ),
+        (
+            id: "scanner",
+            name: "Scanner",
+            description: "Pulses through walls to reveal loot, atmosphere and hazards.",
+            category: Tool,
+            base_value: 120,
+            mass: 0.8,
+            size: (1, 2),
+            prop: "scanner",
+            tags: ["tool", "electronics"],
+            tool: (kind: Scanner, max_charge: 5.0, use_cost: 1.0),
+        ),
+        // A tool rather than a consumable: it is used from the hands (aimed at a breach or
+        // your own suit), one patch per use, and is gone when the last patch is used.
+        (
+            id: "patch_kit",
+            name: "Patch Kit",
+            description: "Seals a hull breach or a suit tear.",
+            category: Tool,
+            base_value: 40,
+            mass: 0.6,
+            size: (1, 1),
+            prop: "patch_kit",
+            tags: ["tool", "survival"],
+            tool: (kind: PatchKit, max_charge: 3.0, use_cost: 1.0, consumed_when_empty: true),
+        ),
+
+        // ---------------------------------------------------------------- Containers
+
+        (
+            id: "sling_bag",
+            name: "Sling Bag",
+            category: Container,
+            rarity: Uncommon,
+            base_value: 90,
+            mass: 0.8,
+            size: (2, 2),
+            prop: "sling_bag",
+            tags: ["bag"],
+            container: (4, 3),
+        ),
+        (
+            id: "backpack",
+            name: "Backpack",
+            category: Container,
+            rarity: Rare,
+            base_value: 260,
+            mass: 2.0,
+            size: (3, 3),
+            prop: "backpack",
+            tags: ["bag"],
+            container: (6, 5),
+        ),
+
+        // ---------------------------------------------------------------- Junk
+        // The sandbox's loose props, as items. Prop keys match the sandbox's shapes.
+
+        (
+            id: "wrench",
+            name: "Wrench",
+            category: Junk,
+            base_value: 6,
+            mass: 0.4,
+            size: (2, 1),
+            prop: "wrench",
+            tags: ["metal", "hand_tool"],
+        ),
+        (
+            id: "hammer",
+            name: "Hammer",
+            category: Junk,
+            base_value: 5,
+            mass: 0.7,
+            size: (2, 1),
+            prop: "hammer",
+            tags: ["metal", "hand_tool"],
+        ),
+        (
+            id: "toolbox",
+            name: "Toolbox",
+            description: "Mostly empty. Mostly.",
+            category: Junk,
+            rarity: Uncommon,
+            base_value: 35,
+            mass: 6.0,
+            size: (3, 2),
+            prop: "toolbox",
+            tags: ["metal", "hand_tool"],
+        ),
+        (
+            id: "phone",
+            name: "Phone",
+            category: Junk,
+            rarity: Uncommon,
+            base_value: 25,
+            mass: 0.2,
+            size: (1, 1),
+            prop: "phone",
+            tags: ["electronics"],
+        ),
+        (
+            id: "toaster",
+            name: "Toaster",
+            category: Junk,
+            base_value: 15,
+            mass: 1.8,
+            size: (2, 2),
+            prop: "toaster",
+            tags: ["metal", "electronics"],
+        ),
+        (
+            id: "coffee_mug",
+            name: "Coffee Mug",
+            category: Junk,
+            base_value: 3,
+            mass: 0.35,
+            size: (1, 1),
+            stack: 2,
+            prop: "coffee_mug",
+            tags: ["ceramic"],
+        ),
+        (
+            id: "soda_can",
+            name: "Soda Can",
+            category: Junk,
+            base_value: 2,
+            mass: 0.37,
+            size: (1, 1),
+            stack: 4,
+            prop: "soda_can",
+            tags: ["metal"],
+        ),
+        (
+            id: "book",
+            name: "Book",
+            description: "Paper. How quaint.",
+            category: Junk,
+            base_value: 4,
+            mass: 0.6,
+            size: (1, 2),
+            prop: "book",
+            tags: ["paper"],
+        ),
+        (
+            id: "ball",
+            name: "Ball",
+            category: Junk,
+            base_value: 2,
+            mass: 0.43,
+            size: (1, 1),
+            prop: "ball",
+            tags: ["polymer"],
+        ),
+        (
+            id: "bottle",
+            name: "Bottle",
+            category: Junk,
+            base_value: 3,
+            mass: 1.0,
+            size: (1, 2),
+            prop: "bottle",
+            tags: ["glass"],
+        ),
+        (
+            id: "traffic_cone",
+            name: "Traffic Cone",
+            description: "Who brought this to space?",
+            category: Junk,
+            base_value: 4,
+            mass: 2.0,
+            size: (2, 2),
+            prop: "traffic_cone",
+            tags: ["polymer"],
+        ),
+
+        // ---------------------------------------------------------------- Heavy cargo
+        // Heavy props that are worth hauling: no size, pushed to the ship.
+
+        (
+            id: "cargo_crate",
+            name: "Cargo Crate",
+            description: "Sealed station freight. Contents unknown, value known.",
+            category: Material,
+            rarity: Uncommon,
+            base_value: 250,
+            mass: 120.0,
+            prop: "crate",
+            tags: ["cargo", "large"],
+        ),
+        (
+            id: "fuel_barrel",
+            name: "Fuel Barrel",
+            category: Material,
+            rarity: Uncommon,
+            base_value: 180,
+            mass: 180.0,
+            prop: "barrel",
+            tags: ["fuel", "large", "hazardous"],
+        ),
+    ],
+
+    // Loot tables, by name. Rolling a table draws `rolls` times (default (1, 1)); each
+    // draw picks one entry by weight.
+    //
+    // Table fields:
+    //   rolls    (min, max) draws per roll.
+    //   rarity   Weight multiplier per rarity by room depth, one curve each:
+    //            (base, per_depth, min, max) -> clamp(base + per_depth * depth, min, max).
+    //            Depth is `planetes_station_gen`'s room depth: steps from the entrance
+    //            along the shortest open path, where every room *and every hallway piece*
+    //            counts as a step. Loot spawns land at depths of about 2-33 (median ~12,
+    //            90% at 20 or less), so tune curves over 2-30, not over room counts.
+    //            Leave out to inherit the curve of the table that rolled this one.
+    //   entries  The options.
+    //
+    // Entry fields:
+    //   drop       Item("id"), Table("name") (rolled `count` times) or Nothing.
+    //   weight     Relative chance (default 1.0), times the rarity curve.
+    //   count      (min, max) items or nested rolls (default (1, 1)). Item counts above the
+    //              item's stack come out as several stacks.
+    //   rarity     Which curve scales the entry. Items default to their own rarity; Table
+    //              and Nothing entries are unscaled unless this is set.
+    //   min_depth  Only at this depth or deeper (default 0).
+    //   max_depth  Only at this depth or shallower (default none).
+    loot_tables: {
+        // One station loot spawn. Shallow rooms are mostly salvage and junk; deeper rooms
+        // fade commons out and bring in components, data, gear and the big-ticket hauls.
+        //
+        // The curves move slowly so rarity keeps rising across the whole 2-30 depth range
+        // (common bottoms out and uncommon tops out around 27, rare at 30, exotic at 33).
+        // Rough item shares from this table (see `depth_shifts_rarity` in the tests):
+        //   depth  4: ~75% common, ~20% uncommon, ~3% rare, no exotic
+        //   depth 12: ~58% common, ~34% uncommon, ~9% rare+
+        //   depth 25: uncommon leads (~48%), ~20% rare+, ~2% exotic
+        "station": (
+            rarity: (
+                common:   (base: 1.0,  per_depth: -0.03,  min: 0.2),
+                uncommon: (base: 0.4,  per_depth: 0.045,  max: 1.6),
+                rare:     (base: 0.0,  per_depth: 0.05,   max: 1.5),
+                exotic:   (base: -0.2, per_depth: 0.03,   max: 0.8),
+            ),
+            entries: [
+                (drop: Table("materials"), weight: 8.0, rarity: Common),
+                (drop: Table("junk"), weight: 6.0, rarity: Common),
+                (drop: Table("components"), weight: 4.0, rarity: Uncommon),
+                (drop: Table("survival"), weight: 3.0, rarity: Uncommon),
+                (drop: Table("tools"), weight: 1.5, rarity: Uncommon),
+                (drop: Table("data"), weight: 2.0, rarity: Rare),
+                (drop: Table("bags"), weight: 1.0, rarity: Rare),
+                (drop: Item("cargo_crate"), weight: 1.0),
+                (drop: Item("fuel_barrel"), weight: 0.6),
+                // The big-ticket hauls stay out of the near rooms entirely: roughly the
+                // closest fifth of spawns never see a server rack, and only the deeper
+                // ~45% can roll a reactor core.
+                (drop: Item("server_rack"), weight: 1.0, min_depth: 8),
+                (drop: Item("reactor_core"), weight: 1.0, min_depth: 14),
+            ],
+        ),
+        "materials": (
+            entries: [
+                (drop: Item("scrap_metal"), weight: 4.0, count: (1, 4)),
+                (drop: Item("copper_wire"), weight: 3.0, count: (1, 3)),
+                (drop: Item("polymer_sheet"), weight: 2.0, count: (1, 2)),
+            ],
+        ),
+        "junk": (
+            entries: [
+                (drop: Item("wrench")),
+                (drop: Item("hammer")),
+                (drop: Item("toolbox"), weight: 0.5),
+                (drop: Item("phone"), weight: 0.6),
+                (drop: Item("toaster"), weight: 0.6),
+                (drop: Item("coffee_mug"), count: (1, 2)),
+                (drop: Item("soda_can"), count: (1, 4)),
+                (drop: Item("book")),
+                (drop: Item("ball"), weight: 0.5),
+                (drop: Item("bottle")),
+                (drop: Item("traffic_cone"), weight: 0.4),
+            ],
+        ),
+        "components": (
+            entries: [
+                (drop: Item("circuit_board"), weight: 3.0, count: (1, 2)),
+                (drop: Item("servo"), weight: 2.0),
+                (drop: Item("power_cell"), weight: 2.0),
+            ],
+        ),
+        "survival": (
+            entries: [
+                (drop: Item("o2_canister"), weight: 3.0, count: (1, 2)),
+                (drop: Item("patch_kit"), weight: 2.0),
+            ],
+        ),
+        "tools": (
+            entries: [
+                (drop: Item("scanner"), weight: 2.0),
+                (drop: Item("cutter"), weight: 1.0),
+            ],
+        ),
+        "data": (
+            entries: [
+                (drop: Item("data_chip"), weight: 3.0, count: (1, 2)),
+                (drop: Item("black_box"), weight: 1.0, min_depth: 6),
+            ],
+        ),
+        "bags": (
+            entries: [
+                (drop: Item("sling_bag"), weight: 2.0),
+                (drop: Item("backpack"), weight: 1.0),
+            ],
+        ),
+        // What a locked locker holds once the cutter opens it (DERELICT, D5): 1-3 draws of
+        // small gear, no junk and nothing hand-carry-only (it has to have fit in a locker).
+        // Worth the fuel: the station curve shifted about 10 depth steps deeper (a rarity
+        // bump), and survival kit weighted up so a locker often pays for its cutting.
+        "locker": (
+            rolls: (1, 3),
+            rarity: (
+                common:   (base: 0.7,  per_depth: -0.03,  min: 0.2),
+                uncommon: (base: 0.85, per_depth: 0.045,  max: 1.6),
+                rare:     (base: 0.5,  per_depth: 0.05,   max: 1.5),
+                exotic:   (base: 0.1,  per_depth: 0.03,   max: 0.8),
+            ),
+            entries: [
+                (drop: Table("materials"), weight: 3.0, rarity: Common),
+                (drop: Table("components"), weight: 4.0, rarity: Uncommon),
+                (drop: Table("survival"), weight: 4.0, rarity: Uncommon),
+                (drop: Table("tools"), weight: 1.5, rarity: Uncommon),
+                (drop: Table("data"), weight: 2.5, rarity: Rare),
+                (drop: Table("bags"), weight: 1.0, rarity: Rare),
+            ],
+        ),
+    },
+)

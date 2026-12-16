@@ -1,0 +1,17 @@
+[package]
+name = "planetes_capture"
+description = "Saves screenshots of the running game to PNG files: an F12 hotkey, and one-shot or scripted captures driven by environment variables"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# The umbrella crate: screenshots need the render crate, and capture cameras need
+# `bevy_camera`/`bevy_core_pipeline`, which together pull in most of it anyway.
+bevy.workspace = true
+ron.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

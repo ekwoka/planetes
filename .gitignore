@@ -19,3 +19,8 @@ assets/models
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# planetes_capture F12 screenshots
+screenshots/
+# ...but not screenshots committed as documentation
+!**/docs/screenshots/

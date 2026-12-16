@@ -1,0 +1,25 @@
+[package]
+name = "planetes_vitals"
+description = "Survival stats: oxygen, health and suit integrity, atmosphere and damage volumes"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Only for its `Atmosphere` enum, so volumes and the station planner speak the same air.
+planetes_station_env.workspace = true
+
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_time.workspace = true
+serde.workspace = true
+
+# Physics
+avian3d.workspace = true
+
+[dev-dependencies]
+ron.workspace = true
+
+[lints]
+workspace = true

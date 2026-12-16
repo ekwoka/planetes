@@ -13,12 +13,18 @@ bevy_app.workspace = true
 bevy_ecs.workspace = true
 bevy_input = { workspace = true, features = ["keyboard", "gamepad"] }
 bevy_scene.workspace = true
+bevy_state.workspace = true
 bevy_transform.workspace = true
+bevy_window.workspace = true
 bevy_enhanced_input.workspace = true
 bevy_ahoy.workspace = true
 
 # Physics
 avian3d.workspace = true
+
+[dev-dependencies]
+bevy_asset.workspace = true
+bevy_time.workspace = true
 
 [lints]
 workspace = true

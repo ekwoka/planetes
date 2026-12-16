@@ -20,6 +20,8 @@ Explore a massive abandoned space station in first or third person. Manage your 
 
 ## Vertical Slice Features
 
+> **Implementation plan:** see [PLAN.md](PLAN.md) for crate boundaries and the D0–D6 milestones. Where they differ, the plan wins: extraction is via the **ship hold** on the landing pad, the inventory is a **hybrid grid + physical carry**, the economy is **quick-sell on a dynamic market**, and Milestone 7 is replaced by **tools** (cutter, scanner, patch kit), with ballistic weapons later.
+
 The vertical slice represents a minimal but complete gameplay loop that captures the core experience. Features are broken down into incremental milestones.
 
 ### Milestone 1: Core Movement & Camera

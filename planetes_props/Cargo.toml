@@ -1,0 +1,29 @@
+[package]
+name = "planetes_props"
+description = "Physical props as data, and how the Planetes player picks up, holds and pushes them"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Local Packages
+planetes_character.workspace = true
+planetes_items.workspace = true
+bevy_ui_html.workspace = true
+
+# The `bevy` umbrella rather than subcrates: avian3d and bevy_ahoy depend on it anyway.
+bevy.workspace = true
+bevy_ahoy.workspace = true
+bevy_ui_anchor.workspace = true
+
+# Physics
+avian3d.workspace = true
+
+serde.workspace = true
+
+[dev-dependencies]
+ron.workspace = true
+
+[lints]
+workspace = true
