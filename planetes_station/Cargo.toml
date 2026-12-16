@@ -12,6 +12,7 @@ planetes_capture.workspace = true
 planetes_character.workspace = true
 planetes_items.workspace = true
 planetes_props.workspace = true
+planetes_ui.workspace = true
 planetes_station_gen.workspace = true
 planetes_station_env.workspace = true
 # Only for the `AtmosphereVolume` component the room volumes carry.

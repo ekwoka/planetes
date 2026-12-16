@@ -15,10 +15,10 @@ use planetes_vitals::Health;
 
 use crate::inventory::encumbrance::{Encumbrance, EncumbranceSettings, EncumbranceStatus};
 use crate::run::{HudNotice, LeaveCountdown, RunPlayer, RunState};
-use crate::ui;
+use planetes_ui as ui;
 
-const BAR_WIDTH: f32 = 220.0;
-const BAR_HEIGHT: f32 = 12.0;
+/// Size (in px) of the HUD's meters (health, O2).
+pub const BAR_SIZE: Vec2 = Vec2::new(220.0, 12.0);
 /// Below this fraction of max health, the bar turns red.
 const LOW_HEALTH: f32 = 0.3;
 
@@ -67,66 +67,30 @@ fn spawn_hud(mut commands: Commands) {
     } else {
         "[G] stow  |  [Tab] inventory  |  Drop loot in the CARGO HOLD  |  [F] at the console to leave  |  [C] O2 canister"
     };
-    commands
-        .spawn((
-            Name::new("HUD"),
-            HudRoot,
-            Node {
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::all(px(18)),
-                display: Display::None,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|hud| {
-            hud.spawn((
-                HudStats,
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
-                    ..default()
-                },
-            ))
+    let mut hud = commands.spawn((HudRoot, ui::hud_overlay("HUD")));
+    // Hidden until playing (see `show_hud`).
+    hud.entry::<Node>()
+        .and_modify(|mut node| node.display = Display::None);
+    hud.with_children(|hud| {
+        hud.spawn((HudStats, ui::column(4.0)))
             .with_children(|stats| {
-                stats.spawn((HealthText, ui::text("HEALTH", 16.0, ui::TEXT)));
-                stats
-                    .spawn((
-                        Node {
-                            width: px(BAR_WIDTH),
-                            height: px(BAR_HEIGHT),
-                            border: UiRect::all(px(1)),
-                            ..default()
-                        },
-                        BorderColor::all(ui::DIM),
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-                    ))
-                    .with_child((
-                        HealthBar,
-                        Node {
-                            width: percent(100),
-                            height: percent(100),
-                            ..default()
-                        },
-                        BackgroundColor(ui::GOOD),
-                    ));
-                stats.spawn((EncumbranceText, ui::text("", 16.0, ui::TEXT)));
+                stats.spawn((HealthText, ui::text("HEALTH", ui::font::BODY, ui::TEXT)));
+                stats.spawn((
+                    HealthBar,
+                    ui::meter(BAR_SIZE, ui::Meter::new(1.0, ui::GOOD)),
+                ));
+                stats.spawn((EncumbranceText, ui::text("", ui::font::BODY, ui::TEXT)));
             });
-            hud.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(6),
-                ..default()
-            })
-            .with_children(|bottom| {
-                bottom.spawn((NoticeText, ui::text("", 20.0, ui::ACCENT)));
-                bottom.spawn((CountdownText, ui::text("", 30.0, ui::GOOD)));
-                bottom.spawn(ui::text(hint, 14.0, ui::DIM));
-            });
+        hud.spawn(Node {
+            align_items: AlignItems::Center,
+            ..ui::column(6.0)
+        })
+        .with_children(|bottom| {
+            bottom.spawn((NoticeText, ui::text("", ui::font::HEADING, ui::ACCENT)));
+            bottom.spawn((CountdownText, ui::text("", ui::font::CALLOUT, ui::GOOD)));
+            bottom.spawn(ui::text(hint, ui::font::LIST, ui::DIM));
         });
+    });
 }
 
 /// Shows the HUD while playing. Switches its `Display` rather than its `Visibility`, which
@@ -147,7 +111,7 @@ fn show_hud(state: Res<State<RunState>>, mut huds: Query<&mut Node, With<HudRoot
 fn update_health(
     players: Query<&Health, With<RunPlayer>>,
     mut texts: Query<&mut Text, With<HealthText>>,
-    mut bars: Query<(&mut Node, &mut BackgroundColor), With<HealthBar>>,
+    mut bars: Query<&mut ui::Meter, With<HealthBar>>,
 ) {
     let Some(health) = players.iter().next() else {
         return;
@@ -159,21 +123,15 @@ fn update_health(
     };
     let value = format!("HEALTH  {:.0} / {:.0}", health.current.ceil(), health.max);
     for mut text in &mut texts {
-        if text.0 != value {
-            text.0 = value.clone();
-        }
+        ui::set_text(&mut text, &value);
     }
-    for (mut node, mut color) in &mut bars {
-        let width = percent(fraction * 100.0);
-        if node.width != width {
-            node.width = width;
-        }
-        let tint = if fraction < LOW_HEALTH {
-            ui::BAD
-        } else {
-            ui::GOOD
-        };
-        color.set_if_neq(BackgroundColor(tint));
+    let tint = if fraction < LOW_HEALTH {
+        ui::BAD
+    } else {
+        ui::GOOD
+    };
+    for mut bar in &mut bars {
+        bar.set_if_neq(ui::Meter::new(fraction, tint));
     }
 }
 
@@ -188,18 +146,14 @@ fn update_countdown(
         )
     });
     for mut text in &mut texts {
-        if text.0 != value {
-            text.0 = value.clone();
-        }
+        ui::set_text(&mut text, &value);
     }
 }
 
 fn update_notice(notice: Res<HudNotice>, mut texts: Query<&mut Text, With<NoticeText>>) {
     let value = notice.current().unwrap_or_default();
     for mut text in &mut texts {
-        if text.0 != value {
-            text.0 = value.to_owned();
-        }
+        ui::set_text(&mut text, value);
     }
 }
 
@@ -210,10 +164,10 @@ fn spawn_death_screen(mut commands: Commands) {
             ui::screen("Death Screen", Color::srgba(0.35, 0.0, 0.0, 0.55)),
         ))
         .with_children(|screen| {
-            screen.spawn(ui::text("SIGNAL LOST", 56.0, ui::BAD));
+            screen.spawn(ui::text("SIGNAL LOST", ui::font::HEADLINE, ui::BAD));
             screen.spawn(ui::text(
                 "Everything you carried stays here.",
-                18.0,
+                ui::font::EMPHASIS,
                 ui::TEXT,
             ));
         });
@@ -243,9 +197,7 @@ fn update_encumbrance(
         EncumbranceStatus::Heavy | EncumbranceStatus::Overloaded => ui::BAD,
     };
     for (mut text, mut text_color) in &mut texts {
-        if text.0 != value {
-            text.0.clone_from(&value);
-        }
+        ui::set_text(&mut text, &value);
         text_color.set_if_neq(TextColor(color));
     }
 }

@@ -1,0 +1,16 @@
+[package]
+name = "planetes_ui"
+description = "Shared game UI for Planetes: the theme, widgets and their behaviors, floating labels and the interaction prompt"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy_ui_html.workspace = true
+
+bevy.workspace = true
+bevy_ui_anchor.workspace = true
+
+[lints]
+workspace = true

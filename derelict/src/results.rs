@@ -12,7 +12,7 @@ use planetes_vitals::DamageKind;
 use crate::catalog::Catalog;
 use crate::profile::{ItemFate, ReportLine, RunOutcome, RunReport};
 use crate::run::RunState;
-use crate::ui;
+use planetes_ui as ui;
 
 /// Most item lines shown before "... and N more".
 const MAX_LINES: usize = 16;
@@ -72,21 +72,21 @@ fn spawn_results(report: Option<Res<RunReport>>, catalog: Catalog, mut commands:
             ui::screen("Results", ui::PANEL_BACKGROUND),
         ))
         .with_children(|screen| {
-            screen.spawn(ui::text(headline, 52.0, color));
-            screen.spawn(ui::text(subtitle, 18.0, ui::TEXT));
+            screen.spawn(ui::text(headline, ui::font::HEADLINE, color));
+            screen.spawn(ui::text(subtitle, ui::font::EMPHASIS, ui::TEXT));
             screen.spawn(ui::text(
                 format!(
                     "Run time {}    |    Seed {}",
                     ui::clock(report.duration_secs),
                     report.seed
                 ),
-                16.0,
+                ui::font::BODY,
                 ui::DIM,
             ));
             screen.spawn(ui::section(520.0)).with_children(|list| {
                 report_lines(list, catalog, &report);
             });
-            ui::spawn_button(screen, "CONTINUE  [Enter]").observe(
+            screen.spawn(ui::button("CONTINUE  [Enter]")).observe(
                 |_: On<PointerClick>, mut next: ResMut<NextState<RunState>>| {
                     next.set(RunState::Hub);
                 },
@@ -96,24 +96,24 @@ fn spawn_results(report: Option<Res<RunReport>>, catalog: Catalog, mut commands:
 
 fn report_lines(list: &mut ChildSpawnerCommands, catalog: &ItemCatalog, report: &RunReport) {
     if report.lines.is_empty() {
-        list.spawn(ui::text("No items.", 16.0, ui::DIM));
+        list.spawn(ui::text("No items.", ui::font::BODY, ui::DIM));
         return;
     }
     let (heading, color) = match report.outcome {
         RunOutcome::Extracted => ("BANKED", ui::GOOD),
         RunOutcome::Died(_) => ("LOST", ui::BAD),
     };
-    list.spawn(ui::text(heading, 20.0, color));
+    list.spawn(ui::text(heading, ui::font::HEADING, color));
     for line in report.lines.iter().take(MAX_LINES) {
         list.spawn(ui::row()).with_children(|row| {
             // Loaners went back to the ship: dimmed, with no value (they count in neither
             // total). See "Loaners" in `profile`.
             if line.fate == ItemFate::Returned {
-                row.spawn(ui::text(line_name(catalog, line), 16.0, ui::DIM));
-                row.spawn(ui::text("returned to ship", 16.0, ui::DIM));
+                row.spawn(ui::text(line_name(catalog, line), ui::font::BODY, ui::DIM));
+                row.spawn(ui::text("returned to ship", ui::font::BODY, ui::DIM));
                 return;
             }
-            row.spawn(ui::text(line_name(catalog, line), 16.0, ui::TEXT));
+            row.spawn(ui::text(line_name(catalog, line), ui::font::BODY, ui::TEXT));
             let fate = match line.fate {
                 ItemFate::Stash => "stash",
                 ItemFate::Bulk => "bulk",
@@ -122,7 +122,7 @@ fn report_lines(list: &mut ChildSpawnerCommands, catalog: &ItemCatalog, report: 
             };
             row.spawn(ui::text(
                 format!("{} cr  {fate}", catalog.value_of(&line.item)),
-                16.0,
+                ui::font::BODY,
                 ui::ACCENT,
             ));
         });
@@ -130,7 +130,7 @@ fn report_lines(list: &mut ChildSpawnerCommands, catalog: &ItemCatalog, report: 
     if report.lines.len() > MAX_LINES {
         list.spawn(ui::text(
             format!("... and {} more", report.lines.len() - MAX_LINES),
-            14.0,
+            ui::font::LIST,
             ui::DIM,
         ));
     }
@@ -141,8 +141,8 @@ fn report_lines(list: &mut ChildSpawnerCommands, catalog: &ItemCatalog, report: 
         RunOutcome::Died(_) => report.value(catalog, ItemFate::Lost),
     };
     list.spawn(ui::row()).with_children(|row| {
-        row.spawn(ui::text("Total", 18.0, ui::TEXT));
-        row.spawn(ui::text(format!("{total} cr"), 18.0, color));
+        row.spawn(ui::text("Total", ui::font::EMPHASIS, ui::TEXT));
+        row.spawn(ui::text(format!("{total} cr"), ui::font::EMPHASIS, color));
     });
 }
 

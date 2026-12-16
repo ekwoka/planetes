@@ -67,7 +67,6 @@ use planetes_items::ToolKind;
 use crate::catalog::Catalog;
 use crate::hud::{HudRoot, HudStats};
 use crate::run::{HudNotice, RunState};
-use crate::ui;
 #[cfg(feature = "dev")]
 use crate::{
     inventory::equip::HandsOrigin,
@@ -75,6 +74,7 @@ use crate::{
     inventory::stow::{drop_transform, item_name, spawn_taken},
     loadout::PlayerLoadout,
 };
+use planetes_ui as ui;
 
 pub use cutter::CutterProgress;
 pub use planetes_equipment::EquipmentUse;
@@ -309,6 +309,9 @@ fn dev_equip_keys(
     }
 }
 
+/// Size (in px) of the cut progress meter.
+const CUT_BAR_SIZE: Vec2 = Vec2::new(200.0, 8.0);
+
 #[derive(Component)]
 struct ToolText;
 
@@ -335,55 +338,25 @@ fn spawn_tool_hud(
         commands.entity(stats).with_children(|stats| {
             stats.spawn((
                 ToolText,
-                ui::text("", 16.0, ui::TEXT),
-                Node {
-                    margin: UiRect::top(px(6)),
-                    ..default()
-                },
+                ui::text("", ui::font::BODY, ui::TEXT),
+                ui::gap_above(6.0),
             ));
-            stats.spawn((ScanText, ui::text("", 16.0, ui::GOOD)));
+            stats.spawn((ScanText, ui::text("", ui::font::BODY, ui::GOOD)));
         });
     }
     for root in &roots {
         commands.entity(root).with_children(|hud| {
             hud.spawn((
-                Name::new("Cut Progress"),
                 CutPanel,
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: percent(58),
-                    left: px(0),
-                    right: px(0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(4),
-                    display: Display::None,
-                    ..default()
-                },
-                Pickable::IGNORE,
+                ui::banner("Cut Progress", percent(58)),
+                Visibility::Hidden,
             ))
             .with_children(|panel| {
-                panel.spawn((CutText, ui::text("", 16.0, ui::ACCENT)));
-                panel
-                    .spawn((
-                        Node {
-                            width: px(200),
-                            height: px(8),
-                            border: UiRect::all(px(1)),
-                            ..default()
-                        },
-                        BorderColor::all(ui::DIM),
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-                    ))
-                    .with_child((
-                        CutBar,
-                        Node {
-                            width: percent(0),
-                            height: percent(100),
-                            ..default()
-                        },
-                        BackgroundColor(ui::ACCENT),
-                    ));
+                panel.spawn((CutText, ui::text("", ui::font::BODY, ui::ACCENT)));
+                panel.spawn((
+                    CutBar,
+                    ui::meter(CUT_BAR_SIZE, ui::Meter::new(0.0, ui::ACCENT)),
+                ));
             });
         });
     }
@@ -418,49 +391,38 @@ fn update_tool_hud(
         Query<&mut Text, With<ScanText>>,
         Query<&mut Text, With<CutText>>,
     )>,
-    mut panels: Query<&mut Node, (With<CutPanel>, Without<CutBar>)>,
-    mut bars: Query<&mut Node, (With<CutBar>, Without<CutPanel>)>,
+    mut panels: Query<&mut Visibility, With<CutPanel>>,
+    mut bars: Query<&mut ui::Meter, With<CutBar>>,
 ) {
     let Some((equipped, progress)) = players.iter().next() else {
         return;
     };
     let tool = tool_readout(catalog.get(), equipped);
     for mut text in &mut texts.p0() {
-        if text.0 != tool {
-            text.0.clone_from(&tool);
-        }
+        ui::set_text(&mut text, &tool);
     }
     let scan_line = scan
         .remaining()
         .map_or_else(String::new, |secs| format!("SCAN  {secs:.0} s"));
     for mut text in &mut texts.p1() {
-        if text.0 != scan_line {
-            text.0.clone_from(&scan_line);
-        }
+        ui::set_text(&mut text, &scan_line);
     }
     let cutting = progress.cutting();
     let cut_line = cutting.map_or_else(String::new, |kind| {
         format!("{}  {:.0}%", kind.name(), progress.fraction() * 100.0)
     });
     for mut text in &mut texts.p2() {
-        if text.0 != cut_line {
-            text.0.clone_from(&cut_line);
-        }
+        ui::set_text(&mut text, &cut_line);
     }
-    let display = if cutting.is_some() {
-        Display::Flex
+    let visibility = if cutting.is_some() {
+        Visibility::Inherited
     } else {
-        Display::None
+        Visibility::Hidden
     };
     for mut panel in &mut panels {
-        if panel.display != display {
-            panel.display = display;
-        }
+        panel.set_if_neq(visibility);
     }
-    let width = percent(progress.fraction() * 100.0);
     for mut bar in &mut bars {
-        if bar.width != width {
-            bar.width = width;
-        }
+        bar.set_if_neq(ui::Meter::new(progress.fraction(), ui::ACCENT));
     }
 }

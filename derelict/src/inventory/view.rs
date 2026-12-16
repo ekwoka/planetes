@@ -15,7 +15,7 @@ use planetes_inventory::{Grid, Loadout};
 use planetes_items::{ItemCatalog, ItemInstance, ItemUid, Rarity};
 
 use super::moves::Area;
-use crate::ui;
+use planetes_ui as ui;
 
 /// Cell size (px) of the inventory screen during a run.
 pub const RUN_CELL: f32 = 44.0;
@@ -25,10 +25,6 @@ pub const HUB_CELL: f32 = 25.0;
 pub const BIG_SLOT: UVec2 = UVec2::new(3, 2);
 /// Size (cells) of a tool belt slot.
 pub const BELT_SLOT: UVec2 = UVec2::new(2, 2);
-
-const GRID_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
-const CELL_BORDER: Color = Color::srgba(1.0, 1.0, 1.0, 0.07);
-const SLOT_BORDER: Color = Color::srgba(1.0, 1.0, 1.0, 0.25);
 
 /// Where an item can be dropped: a grid (`cells` is its size) or a slot (`cells` is one).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,12 +133,14 @@ pub fn spawn_grid(
                 cells: size,
                 is_grid: true,
             },
-            Node {
-                width: px(size.x as f32 * cell_px),
-                height: px(size.y as f32 * cell_px),
-                ..default()
-            },
-            BackgroundColor(GRID_BACKGROUND),
+            ui::surface(
+                Node {
+                    width: px(size.x as f32 * cell_px),
+                    height: px(size.y as f32 * cell_px),
+                    ..default()
+                },
+                ui::INSET_BACKGROUND,
+            ),
         ))
         .with_children(|cells| {
             for y in 0..size.y {
@@ -157,7 +155,7 @@ pub fn spawn_grid(
                             border: UiRect::all(px(1)),
                             ..default()
                         },
-                        BorderColor::all(CELL_BORDER),
+                        BorderColor::all(ui::GRID_LINE),
                         Pickable::IGNORE,
                     ));
                 }
@@ -230,21 +228,13 @@ fn spawn_block(parent: &mut ChildSpawnerCommands, catalog: &ItemCatalog, spec: I
         BackgroundColor(color),
         BorderColor::all(color.lighter(0.15)),
         children![
+            ui::text(label, font, ui::TEXT),
             (
-                Text::new(label),
-                TextFont::from_font_size(font),
-                TextColor(ui::TEXT),
-                Pickable::IGNORE,
-            ),
-            (
+                ui::text(corner, font, ui::ACCENT),
                 Node {
                     align_self: AlignSelf::FlexEnd,
                     ..default()
                 },
-                Text::new(corner),
-                TextFont::from_font_size(font),
-                TextColor(ui::ACCENT),
-                Pickable::IGNORE,
             ),
         ],
     ));
@@ -260,49 +250,43 @@ pub fn spawn_slot(
     size: UVec2,
     cell_px: f32,
 ) {
-    parent
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(2),
-            ..default()
-        })
-        .with_children(|column| {
-            column.spawn(ui::text(caption.to_owned(), 12.0, ui::DIM));
-            column
-                .spawn((
-                    Name::new(format!("Slot {area:?}")),
-                    DropTarget {
-                        area,
-                        cells: UVec2::ONE,
-                        is_grid: false,
-                    },
-                    Node {
-                        width: px(size.x as f32 * cell_px),
-                        height: px(size.y as f32 * cell_px),
-                        border: UiRect::all(px(1)),
-                        ..default()
-                    },
-                    BorderColor::all(SLOT_BORDER),
-                    BackgroundColor(GRID_BACKGROUND),
-                ))
-                .with_children(|slot| {
-                    if let Some(item) = item {
-                        spawn_block(
-                            slot,
-                            catalog,
-                            ItemBlockSpec {
-                                area,
-                                item,
-                                pos: UVec2::ZERO,
-                                cells: UVec2::ONE,
-                                draw_cells: size,
-                                rotated: false,
-                                cell_px,
-                            },
-                        );
-                    }
-                });
-        });
+    parent.spawn(ui::column(2.0)).with_children(|column| {
+        column.spawn(ui::text(caption.to_owned(), ui::font::CAPTION, ui::DIM));
+        column
+            .spawn((
+                Name::new(format!("Slot {area:?}")),
+                DropTarget {
+                    area,
+                    cells: UVec2::ONE,
+                    is_grid: false,
+                },
+                Node {
+                    width: px(size.x as f32 * cell_px),
+                    height: px(size.y as f32 * cell_px),
+                    border: UiRect::all(px(1)),
+                    ..default()
+                },
+                BorderColor::all(ui::SLOT_BORDER),
+                BackgroundColor(ui::INSET_BACKGROUND),
+            ))
+            .with_children(|slot| {
+                if let Some(item) = item {
+                    spawn_block(
+                        slot,
+                        catalog,
+                        ItemBlockSpec {
+                            area,
+                            item,
+                            pos: UVec2::ZERO,
+                            cells: UVec2::ONE,
+                            draw_cells: size,
+                            rotated: false,
+                            cell_px,
+                        },
+                    );
+                }
+            });
+    });
 }
 
 /// Spawns a whole loadout: hands, belt and back slots on the left, the pockets and the
@@ -315,18 +299,11 @@ pub fn spawn_loadout(
 ) {
     parent
         .spawn(Node {
-            flex_direction: FlexDirection::Row,
-            column_gap: px(cell_px * 0.8),
             align_items: AlignItems::FlexStart,
-            ..default()
+            ..ui::cluster(cell_px * 0.8)
         })
         .with_children(|row| {
-            row.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(8),
-                ..default()
-            })
-            .with_children(|slots| {
+            row.spawn(ui::column(8.0)).with_children(|slots| {
                 spawn_slot(
                     slots,
                     catalog,
@@ -338,9 +315,8 @@ pub fn spawn_loadout(
                 );
                 slots
                     .spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: px(4),
-                        ..default()
+                        align_items: AlignItems::FlexStart,
+                        ..ui::cluster(4.0)
                     })
                     .with_children(|belt| {
                         for (slot, item) in loadout.tool_belt.iter().enumerate() {
@@ -365,16 +341,11 @@ pub fn spawn_loadout(
                     cell_px,
                 );
             });
-            row.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(4),
-                ..default()
-            })
-            .with_children(|grids| {
+            row.spawn(ui::column(4.0)).with_children(|grids| {
                 let size = loadout.pockets.size();
                 grids.spawn(ui::text(
                     format!("POCKETS  {}x{}", size.x, size.y),
-                    12.0,
+                    ui::font::CAPTION,
                     ui::DIM,
                 ));
                 spawn_grid(grids, catalog, &loadout.pockets, Area::Pockets, cell_px);
@@ -385,21 +356,23 @@ pub fn spawn_loadout(
                             .def_of(bag.item())
                             .map_or_else(|| bag.item().def.to_string(), |d| d.name.to_uppercase());
                         grids.spawn((
-                            ui::text(format!("{name}  {}x{}", size.x, size.y), 12.0, ui::DIM),
-                            Node {
-                                margin: UiRect::top(px(6)),
-                                ..default()
-                            },
+                            ui::text(
+                                format!("{name}  {}x{}", size.x, size.y),
+                                ui::font::CAPTION,
+                                ui::DIM,
+                            ),
+                            ui::gap_above(6.0),
                         ));
                         spawn_grid(grids, catalog, bag.grid(), Area::Bag, cell_px);
                     }
                     None => {
                         grids.spawn((
-                            ui::text("No bag: drag one onto BACK to equip it", 12.0, ui::DIM),
-                            Node {
-                                margin: UiRect::top(px(6)),
-                                ..default()
-                            },
+                            ui::text(
+                                "No bag: drag one onto BACK to equip it",
+                                ui::font::CAPTION,
+                                ui::DIM,
+                            ),
+                            ui::gap_above(6.0),
                         ));
                     }
                 }

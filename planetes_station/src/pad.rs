@@ -11,31 +11,27 @@
 //! when a run deploys) inserts [`PadOptions`] with `generate_button: false` before
 //! [`Startup`] to leave the button out.
 //!
-//! Pressing the button is [`Interact`] while looking at it from within [`BUTTON_REACH`]
-//! ([`ButtonTarget`]).
+//! The button is [`Interactable`] from within [`BUTTON_REACH`]: `Interact` (F) while
+//! looking at it presses it ([`Interacted`]), and its [`InteractPrompt`] says so.
 
 use std::f32::consts::PI;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
-use bevy_ahoy::camera::CharacterControllerCameraOf;
-use bevy_ahoy::pickup::prelude::Holding;
-use bevy_enhanced_input::prelude::Fire;
-use planetes_character::Interact;
-use planetes_props::pickup::pickup_query_filter;
-use planetes_props::{FloatingLabel, FloatingLabelSystems, LabelOffset, LabelShown, ShowAllLabels};
+use planetes_props::{Interactable, Interacted};
 use planetes_station_gen::Entrance;
+use planetes_ui::InteractPrompt;
 
 use crate::geometry::{
     Block, PadLayout, door_frame_blocks, door_panel_block, pad_layout, pad_railings, railing_parts,
 };
 use crate::render::{BlockMeshes, StationMaterials, block_bundle, mesh_bundle};
-use crate::{RegenerateStation, StationSettings, StationSystems};
+use crate::{RegenerateStation, StationSettings};
 
 /// Furthest (in m) from the camera the button can be pressed.
 pub const BUTTON_REACH: f32 = 3.5;
-/// Text of the button's floating label.
-pub const BUTTON_LABEL: &str = "Generate station";
+/// Text of the button's [`InteractPrompt`].
+pub const BUTTON_LABEL: &str = "Generate station [F]";
 
 const PEDESTAL_SIZE: Vec3 = Vec3::new(0.6, 1.0, 0.6);
 const BUTTON_RADIUS: f32 = 0.2;
@@ -44,41 +40,24 @@ const BUTTON_HEIGHT: f32 = 0.1;
 const BUTTON_PRESS_DEPTH: f32 = 0.07;
 /// How long (in s) the press animation (sink, glow) lasts.
 const BUTTON_PRESS_SECS: f32 = 0.35;
-/// Height (in m) above the pad of the button's label.
-const BUTTON_LABEL_OFFSET: f32 = 1.5;
 
 const PAD_COLOR: Color = Color::srgb(0.26, 0.27, 0.30);
 const PEDESTAL_COLOR: Color = Color::srgb(0.35, 0.37, 0.40);
 const BUTTON_COLOR: Color = Color::srgb(0.75, 0.10, 0.08);
 const BUTTON_FLASH: LinearRgba = LinearRgba::rgb(6.0, 1.2, 0.4);
 
-/// Registers the button: its targeting, label, press and animation.
+/// Registers the button's press and animation. Targeting it and its prompt are
+/// `planetes_props`' (it is [`Interactable`]).
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<ButtonTarget>()
-        .add_observer(press_targeted_button)
+    app.add_observer(press_button)
         .add_systems(Update, animate_button_press);
-    // Same place in the frame as `PickupTarget`: after transform propagation, so the ray
-    // starts from this frame's camera pose, and before the labels apply `LabelShown`.
-    app.configure_sets(
-        PostUpdate,
-        StationSystems::TargetButton.after(TransformSystems::Propagate),
-    );
-    app.add_systems(
-        PostUpdate,
-        (
-            update_button_target.in_set(StationSystems::TargetButton),
-            show_button_label
-                .after(StationSystems::TargetButton)
-                .before(FloatingLabelSystems::ApplyVisibility),
-        ),
-    );
 }
 
 /// The panel closing the landing pad's door frame until the first station is generated.
 #[derive(Component, Default, Clone, Copy, Debug)]
 pub struct EntranceSeal;
 
-/// The button that regenerates the station when the player [`Interact`]s with it.
+/// The button that regenerates the station when the player uses it ([`Interacted`]).
 #[derive(Component, Default, Clone, Copy, Debug)]
 pub struct GenerateButton;
 
@@ -97,10 +76,6 @@ impl Default for ButtonPress {
         Self(Timer::from_seconds(BUTTON_PRESS_SECS, TimerMode::Once))
     }
 }
-
-/// The [`GenerateButton`] the player is looking at within [`BUTTON_REACH`], if any.
-#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct ButtonTarget(pub Option<Entity>);
 
 /// How far the button cap is pushed in, `progress` (0..=1) through a press.
 fn press_depth(progress: f32) -> f32 {
@@ -140,9 +115,8 @@ pub fn generate_button(position: Vec3) -> impl Scene {
             Collider::cylinder(BUTTON_RADIUS, BUTTON_HEIGHT),
         ),
     ]);
-    let label = FloatingLabel(BUTTON_LABEL.to_owned());
-    let hidden = LabelShown(false);
-    let offset = LabelOffset(BUTTON_LABEL_OFFSET);
+    let prompt = InteractPrompt(BUTTON_LABEL.to_owned());
+    let interactable = Interactable::within(BUTTON_REACH);
     let pedestal_mesh = Mesh::from(Cuboid::from_size(PEDESTAL_SIZE));
     let pedestal_transform = Transform::from_translation(pedestal_center);
     let cap_mesh = Mesh::from(Cylinder::new(BUTTON_RADIUS, BUTTON_HEIGHT));
@@ -151,9 +125,8 @@ pub fn generate_button(position: Vec3) -> impl Scene {
     bsn! {
         Name("Station Button")
         GenerateButton
-        label
-        hidden
-        offset
+        interactable
+        prompt
         RigidBody::Static
         collider
         transform
@@ -282,54 +255,18 @@ pub fn pad_light(pad: &PadLayout) -> impl Bundle {
     )
 }
 
-/// Updates [`ButtonTarget`]: a ray from the player's camera, ignoring the player and the
-/// prop they hold, that hits a [`GenerateButton`] within [`BUTTON_REACH`].
-fn update_button_target(
-    camera: Query<(&GlobalTransform, Option<&Holding>), With<CharacterControllerCameraOf>>,
-    spatial: SpatialQuery,
+/// Presses a [`GenerateButton`] the player [`Interacted`] with.
+fn press_button(
+    interacted: On<Interacted>,
     buttons: Query<(), With<GenerateButton>>,
-    mut target: ResMut<ButtonTarget>,
-) {
-    let found = camera.single().ok().and_then(|(transform, holding)| {
-        let filter = pickup_query_filter().with_excluded_entities(holding.map(|held| held.0));
-        let hit = spatial.cast_ray(
-            transform.translation(),
-            transform.forward(),
-            BUTTON_REACH,
-            true,
-            &filter,
-        )?;
-        buttons.contains(hit.entity).then_some(hit.entity)
-    });
-    target.set_if_neq(ButtonTarget(found));
-}
-
-/// Shows the label of the targeted button and hides the others' (or shows them all, with
-/// `planetes_props::ShowAllLabels`).
-fn show_button_label(
-    target: Res<ButtonTarget>,
-    show_all: Option<Res<ShowAllLabels>>,
-    mut buttons: Query<(Entity, &mut LabelShown), With<GenerateButton>>,
-) {
-    let show_all = show_all.is_some_and(|show_all| show_all.0);
-    for (button, mut shown) in &mut buttons {
-        shown.set_if_neq(LabelShown(show_all || target.0 == Some(button)));
-    }
-}
-
-/// Presses the targeted button (if any) when [`Interact`] fires.
-///
-/// Reads the [`ButtonTarget`] of the previous frame: input fires in [`PreUpdate`], before
-/// this frame's target is worked out in [`PostUpdate`].
-fn press_targeted_button(
-    _fire: On<Fire<Interact>>,
-    target: Res<ButtonTarget>,
     mut commands: Commands,
 ) {
-    let Some(button) = target.0 else {
+    if !buttons.contains(interacted.entity) {
         return;
-    };
-    commands.entity(button).try_insert(ButtonPress::default());
+    }
+    commands
+        .entity(interacted.entity)
+        .try_insert(ButtonPress::default());
     commands.trigger(RegenerateStation);
 }
 

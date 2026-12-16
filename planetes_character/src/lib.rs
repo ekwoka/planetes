@@ -33,9 +33,10 @@
 //! | Stow            | Press G                 | Press D-pad down           |
 //!
 //! [`Interact`] is the "use" key for things in the world that aren't props (buttons,
-//! switches, ...). This crate only declares and binds it: the app decides what the player
-//! is pointing at and observes `Fire<Interact>`. It works while holding a prop, and E stays
-//! Pull/Drop, so it gets its own key.
+//! switches, ...). This crate only declares and binds it: `planetes_props`' interaction
+//! targeting (`Interactable`) decides what the player is pointing at and triggers
+//! `Interacted` on it. It works while holding a prop, and E stays Pull/Drop, so it gets
+//! its own key.
 //!
 //! The equipment actions ([`UseEquipped`], [`AltUseEquipped`], [`CycleEquipped`],
 //! [`Stow`]) are likewise only declared and bound here; `planetes_equipment` reads the use

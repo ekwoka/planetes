@@ -68,7 +68,7 @@ use crate::hud::{HudRoot, HudStats};
 use crate::loadout::PlayerLoadout;
 use crate::run::{HudNotice, RunPlayer, RunState};
 use crate::ship::ShipLayout;
-use crate::ui;
+use planetes_ui as ui;
 
 /// The player's tank, in seconds of vacuum at rest. See "The oxygen budget" in the
 /// [module docs](self).
@@ -80,8 +80,8 @@ pub const ALARM_SECS: f32 = 3.0;
 /// A tank within this many seconds of full refuses a canister.
 const FULL_TANK_SLACK: f32 = 1.0;
 
-const BAR_WIDTH: f32 = 220.0;
-const BAR_HEIGHT: f32 = 10.0;
+/// Size (in px) of the O2 meter: as wide as health's, a little slimmer.
+const BAR_SIZE: Vec2 = Vec2::new(220.0, 10.0);
 /// O2 bar colors: normal, low, critical.
 const O2_COLOR: Color = Color::srgb(0.35, 0.75, 1.0);
 
@@ -508,63 +508,22 @@ pub(crate) fn spawn_survival_hud(
         commands.entity(stats).with_children(|stats| {
             stats.spawn((
                 O2Text,
-                ui::text("O2", 16.0, ui::TEXT),
-                Node {
-                    margin: UiRect::top(px(6)),
-                    ..default()
-                },
+                ui::text("O2", ui::font::BODY, ui::TEXT),
+                ui::gap_above(6.0),
             ));
-            stats
-                .spawn((
-                    Node {
-                        width: px(BAR_WIDTH),
-                        height: px(BAR_HEIGHT),
-                        border: UiRect::all(px(1)),
-                        ..default()
-                    },
-                    BorderColor::all(ui::DIM),
-                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-                ))
-                .with_child((
-                    O2Bar,
-                    Node {
-                        width: percent(100),
-                        height: percent(100),
-                        ..default()
-                    },
-                    BackgroundColor(O2_COLOR),
-                ));
-            stats.spawn((AirText, ui::text("AIR", 16.0, ui::TEXT)));
-            stats.spawn((SuitText, ui::text("SUIT", 16.0, ui::TEXT)));
+            stats.spawn((O2Bar, ui::meter(BAR_SIZE, ui::Meter::new(1.0, O2_COLOR))));
+            stats.spawn((AirText, ui::text("AIR", ui::font::BODY, ui::TEXT)));
+            stats.spawn((SuitText, ui::text("SUIT", ui::font::BODY, ui::TEXT)));
         });
     }
     for root in &roots {
         commands.entity(root).with_children(|hud| {
-            hud.spawn((
-                Name::new("O2 Warning"),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: percent(18),
-                    left: px(0),
-                    right: px(0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(4),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|warning| {
-                warning.spawn((O2Warning, ui::text("", 34.0, ui::BAD)));
-                warning.spawn((O2WarningHint, ui::text("", 16.0, ui::TEXT)));
-            });
+            hud.spawn(ui::banner("O2 Warning", percent(18)))
+                .with_children(|warning| {
+                    warning.spawn((O2Warning, ui::text("", ui::font::CALLOUT, ui::BAD)));
+                    warning.spawn((O2WarningHint, ui::text("", ui::font::BODY, ui::TEXT)));
+                });
         });
-    }
-}
-
-fn set_text(text: &mut Text, value: &str) {
-    if text.0 != value {
-        text.0 = value.to_owned();
     }
 }
 
@@ -593,7 +552,7 @@ fn update_survival_hud(
         Query<(&mut Text, &mut TextColor), With<O2Warning>>,
         Query<&mut Text, With<O2WarningHint>>,
     )>,
-    mut bars: Query<(&mut Node, &mut BackgroundColor), With<O2Bar>>,
+    mut bars: Query<&mut ui::Meter, With<O2Bar>>,
 ) {
     let Some((oxygen, air, level, suit, exertion, loadout, health)) = players.iter().next() else {
         return;
@@ -603,12 +562,12 @@ fn update_survival_hud(
     let rate = oxygen_rate(air.0, exertion.map_or(1.0, |e| e.0), integrity, &settings);
     let o2 = oxygen_readout(oxygen, rate);
     for mut text in &mut texts.p0() {
-        set_text(&mut text, &o2);
+        ui::set_text(&mut text, &o2);
     }
     let (air_name, air_color) = atmosphere_readout(air.0);
     let air_line = format!("AIR  {air_name}");
     for (mut text, mut color) in &mut texts.p1() {
-        set_text(&mut text, &air_line);
+        ui::set_text(&mut text, &air_line);
         color.set_if_neq(TextColor(air_color));
     }
     let suit_line = if integrity < 1.0 {
@@ -628,7 +587,7 @@ fn update_survival_hud(
         ui::TEXT
     };
     for (mut text, mut color) in &mut texts.p2() {
-        set_text(&mut text, &suit_line);
+        ui::set_text(&mut text, &suit_line);
         color.set_if_neq(TextColor(suit_color));
     }
 
@@ -637,12 +596,8 @@ fn update_survival_hud(
         OxygenLevel::Low => ui::ACCENT,
         OxygenLevel::Critical | OxygenLevel::Depleted => ui::BAD,
     };
-    for (mut node, mut color) in &mut bars {
-        let width = percent(oxygen.fraction().clamp(0.0, 1.0) * 100.0);
-        if node.width != width {
-            node.width = width;
-        }
-        color.set_if_neq(BackgroundColor(bar_color));
+    for mut bar in &mut bars {
+        bar.set_if_neq(ui::Meter::new(oxygen.fraction(), bar_color));
     }
 
     // The warning flashes: twice a second, four times while the alarm rings.
@@ -655,7 +610,7 @@ fn update_survival_hud(
         _ => ui::BAD,
     };
     for (mut text, mut text_color) in &mut texts.p3() {
-        set_text(&mut text, warning.unwrap_or_default());
+        ui::set_text(&mut text, warning.unwrap_or_default());
         let alpha = if on { 1.0 } else { 0.25 };
         text_color.set_if_neq(TextColor(color.with_alpha(alpha)));
     }
@@ -668,7 +623,7 @@ fn update_survival_hud(
         (Some(_), n) => format!("[C] use an O2 canister ({n} carried)"),
     };
     for mut text in &mut texts.p4() {
-        set_text(&mut text, &hint);
+        ui::set_text(&mut text, &hint);
     }
 }
 

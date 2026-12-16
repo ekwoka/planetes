@@ -52,13 +52,14 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use planetes_items::{DEFAULT_LOOT_TABLE, ItemCatalog, ItemInstance, ItemUidSource};
-use planetes_props::{FloatingLabel, LabelOffset, LabelShown, Lookable, PropShapes};
+use planetes_props::{Lookable, PropShapes};
 use planetes_station::{
     CurrentStation, CurrentStationEnv, Hazard, HazardArea, LootUidSalt, OpenSealedDoor, SealedDoor,
     StationLoot, StationPiece, StationSettings, Surface,
 };
 use planetes_station_env::{DoorEnv, HazardSpawn, StationEnv};
 use planetes_station_gen::{DoorState, RoomKind, RoomRef, StationLayout, cell_floor_center};
+use planetes_ui::{FloatingLabel, LabelOffset, LabelShown};
 use planetes_vitals::{Atmosphere, AtmosphereVolume, DamageKind, DamageVolume};
 use rand::SeedableRng;
 use rand::rngs::StdRng;

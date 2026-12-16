@@ -30,7 +30,7 @@ use crate::loadout::{KIT_OXYGEN, KIT_SCANNER};
 use crate::market::panel::{MarketPanelSlot, panel_node};
 use crate::profile::Profile;
 use crate::run::RunState;
-use crate::ui;
+use planetes_ui as ui;
 
 /// Shows the hub while [`RunState::Hub`], and handles Deploy.
 pub fn plugin(app: &mut App) {
@@ -85,23 +85,21 @@ fn spawn_hub(commands: &mut Commands, profile: &Profile, catalog: &planetes_item
             ui::screen("Hub", ui::PANEL_BACKGROUND),
         ))
         .with_children(|screen| {
-            screen.spawn(ui::text("DERELICT", 40.0, ui::TEXT));
+            screen.spawn(ui::text("DERELICT", ui::font::DISPLAY, ui::TEXT));
             screen.spawn(ui::text(
                 format!(
                     "Credits {}    |    Runs {}    |    Extracted {}    |    Deaths {}",
                     profile.credits, profile.runs_completed, extracted, profile.deaths
                 ),
-                18.0,
+                ui::font::EMPHASIS,
                 ui::DIM,
             ));
 
             screen
                 .spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: px(20),
                     align_items: AlignItems::FlexStart,
                     margin: UiRect::top(px(10)),
-                    ..default()
+                    ..ui::cluster(20.0)
                 })
                 .with_children(|columns| {
                     columns
@@ -112,13 +110,13 @@ fn spawn_hub(commands: &mut Commands, profile: &Profile, catalog: &planetes_item
                                     "STASH   {used}/{cells} cells   {} cr",
                                     profile.stash.value(catalog)
                                 ),
-                                18.0,
+                                ui::font::EMPHASIS,
                                 ui::GOOD,
                             ));
                             if profile.stash.grid.is_empty() {
                                 list.spawn(ui::text(
                                     "Empty. Deploy, loot, and get back to the ship.",
-                                    13.0,
+                                    ui::font::SMALL,
                                     ui::DIM,
                                 ));
                             }
@@ -133,12 +131,12 @@ fn spawn_hub(commands: &mut Commands, profile: &Profile, catalog: &planetes_item
                                     ui::kg(profile.next_loadout.total_mass(catalog)),
                                     profile.next_loadout.total_value(catalog)
                                 ),
-                                18.0,
+                                ui::font::EMPHASIS,
                                 ui::ACCENT,
                             ));
                             list.spawn(ui::text(
                                 "Taken along at Deploy: lost if you die, banked if you get out.",
-                                13.0,
+                                ui::font::SMALL,
                                 ui::DIM,
                             ));
                             spawn_loadout(list, catalog, &profile.next_loadout, HUB_CELL);
@@ -148,7 +146,7 @@ fn spawn_hub(commands: &mut Commands, profile: &Profile, catalog: &planetes_item
                                     kit(KIT_SCANNER),
                                     kit(KIT_OXYGEN)
                                 ),
-                                13.0,
+                                ui::font::SMALL,
                                 ui::DIM,
                             ));
                         });
@@ -165,11 +163,11 @@ fn spawn_hub(commands: &mut Commands, profile: &Profile, catalog: &planetes_item
                 "Drag between the stash and NEXT RUN  |  [R] turn while dragging  |  \
                  Shift+drag: half a stack  |  [H] split  |  [E] equip\n\
                  Click: select to sell  |  Right click: all of a kind  |  [Tab] next tab",
-                13.0,
+                ui::font::SMALL,
                 ui::DIM,
             ));
-            screen.spawn((NoticeLine, ui::text("", 16.0, ui::ACCENT)));
-            ui::spawn_button(screen, "DEPLOY  [Enter]").observe(
+            screen.spawn((NoticeLine, ui::text("", ui::font::BODY, ui::ACCENT)));
+            screen.spawn(ui::button("DEPLOY  [Enter]")).observe(
                 |_: On<PointerClick>, mut next: ResMut<NextState<RunState>>| {
                     next.set(RunState::Deploying);
                 },

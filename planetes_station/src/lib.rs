@@ -97,7 +97,7 @@ pub use geometry::{
 pub use loot::{
     DECOR_LOOT, Loot, LootPick, STATION_LOOT_TABLE, plan_loot, plan_loot_with_uid_salt,
 };
-pub use pad::{BUTTON_LABEL, BUTTON_REACH, ButtonTarget, EntranceSeal, GenerateButton};
+pub use pad::{BUTTON_LABEL, BUTTON_REACH, EntranceSeal, GenerateButton};
 pub use render::{BlockMeshes, StationMaterials, spawn_station};
 
 /// Path (under `assets/`) of the room catalog the station is generated from.
@@ -130,13 +130,6 @@ pub fn plugin(app: &mut App) {
         .add_systems(Startup, pad::spawn_landing_pad)
         .add_observer(regenerate_station);
     app.add_plugins((pad::plugin, capture::plugin, environment::plugin));
-}
-
-/// System sets of the station module, in [`PostUpdate`].
-#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum StationSystems {
-    /// Updates [`ButtonTarget`]. Readers should run after this set.
-    TargetButton,
 }
 
 /// Everything that shapes the station, in one place.

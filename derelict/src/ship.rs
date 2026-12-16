@@ -8,9 +8,10 @@
 //! - a **cargo hold**: a marked area of the cabin floor (green, with glowing corner posts
 //!   and a "CARGO HOLD" label that stays visible from anywhere, as a way back). Items
 //!   dropped in it are banked when the ship leaves ([`ShipLayout::in_hold`]);
-//! - a **console** ([`ShipConsole`]): [`Interact`] (F) while looking at it asks to leave
-//!   ([`RequestLeave`]), which starts the launch countdown (see [`run`](crate::run)), and
-//!   again cancels it.
+//! - a **console** ([`ShipConsole`]): a desk with a glowing launch panel and a light, so
+//!   it's easy to find. It is [`Interactable`] while playing: using it (`Interact`, F)
+//!   asks to leave ([`RequestLeave`]), which starts the launch countdown (see
+//!   [`run`](crate::run)), and again cancels it. Its [`InteractPrompt`] says which.
 //!
 //! # Geometry
 //!
@@ -31,20 +32,16 @@
 //! The hold still has an avian [`Sensor`] collider ([`HoldVolume`]) of the same box, so it
 //! shows in avian's debug rendering and is there for later systems that want contact
 //! events. It is on no collision layer: avian's ray casts hit sensors, and the pickup and
-//! console rays must reach items *inside* the hold rather than stop at its boundary.
+//! interaction rays must reach items *inside* the hold rather than stop at its boundary.
 
 use std::f32::consts::FRAC_PI_2;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
-use bevy_ahoy::camera::CharacterControllerCameraOf;
-use bevy_ahoy::pickup::prelude::Holding;
-use bevy_enhanced_input::prelude::Fire;
-use planetes_character::Interact;
-use planetes_props::pickup::pickup_query_filter;
-use planetes_props::{FloatingLabel, FloatingLabelSystems, LabelOffset, LabelShown};
+use planetes_props::{InteractTargetSystems, Interactable, Interacted};
 use planetes_station::geometry::PadLayout;
 use planetes_station::{StationSettings, pad_layout, yaw_toward};
+use planetes_ui::{FloatingLabel, InteractPrompt, LabelOffset, LabelShown};
 
 use crate::run::{RequestLeave, RunState};
 
@@ -66,18 +63,20 @@ pub const OPENING_HALF_WIDTH: f32 = 1.6;
 /// Height (in m) of the front opening.
 pub const OPENING_HEIGHT: f32 = 4.6;
 /// Furthest (in m) from the camera the console can be used.
-pub const CONSOLE_REACH: f32 = 3.5;
-/// The console's label while the ship is docked.
+pub const CONSOLE_REACH: f32 = 5.0;
+/// The console's prompt while the ship is docked.
 pub const CONSOLE_LABEL_LEAVE: &str = "Leave station [F]";
-/// The console's label during the launch countdown.
+/// The console's prompt during the launch countdown.
 pub const CONSOLE_LABEL_CANCEL: &str = "Cancel launch [F]";
 /// The hold's always-on label.
 pub const HOLD_LABEL: &str = "CARGO HOLD";
 
 /// Size (in m) of the console desk: across, up, deep (ship frame).
-const CONSOLE_SIZE: Vec3 = Vec3::new(1.0, 1.1, 1.4);
-/// Height (in m) above the deck of the console's label.
-const CONSOLE_LABEL_OFFSET: f32 = 1.9;
+const CONSOLE_SIZE: Vec3 = Vec3::new(1.6, 1.3, 2.6);
+/// Height (in m) above the deck of the top of the launch panel standing behind the desk.
+const CONSOLE_PANEL_TOP: f32 = 2.6;
+/// Thickness (in m) of the launch panel.
+const CONSOLE_PANEL_THICKNESS: f32 = 0.15;
 /// Height (in m) above the deck of the hold's label.
 const HOLD_LABEL_OFFSET: f32 = 3.0;
 /// Width (in m) of the glowing strips outlining the hold.
@@ -91,22 +90,17 @@ const HOLD_FLOOR_COLOR: Color = Color::srgba(0.1, 0.8, 0.3, 0.18);
 const HOLD_GLOW: LinearRgba = LinearRgba::rgb(0.2, 4.0, 0.8);
 const CONSOLE_COLOR: Color = Color::srgb(0.30, 0.33, 0.38);
 const CONSOLE_SCREEN: LinearRgba = LinearRgba::rgb(0.3, 2.0, 3.0);
+const CONSOLE_LIGHT: Color = Color::srgb(0.4, 0.85, 1.0);
 const ENGINE_COLOR: Color = Color::srgb(0.16, 0.17, 0.20);
 const ENGINE_GLOW: LinearRgba = LinearRgba::rgb(0.6, 1.6, 4.0);
 
 /// Spawns the ship at [`Startup`], and handles the console.
 pub fn plugin(app: &mut App) {
-    app.init_resource::<ConsoleTarget>()
-        .add_systems(Startup, spawn_ship)
+    app.add_systems(Startup, spawn_ship)
         .add_observer(use_console)
         .add_systems(
             PostUpdate,
-            (
-                update_console_target.after(TransformSystems::Propagate),
-                show_console_label
-                    .after(update_console_target)
-                    .before(FloatingLabelSystems::ApplyVisibility),
-            ),
+            update_console.before(InteractTargetSystems::Update),
         );
 }
 
@@ -249,10 +243,6 @@ pub struct HoldVolume;
 /// The console that launches the ship.
 #[derive(Component, Default, Clone, Copy, Debug)]
 pub struct ShipConsole;
-
-/// The [`ShipConsole`] the player is looking at within [`CONSOLE_REACH`], if any.
-#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct ConsoleTarget(pub Option<Entity>);
 
 /// Spawns the ship from [`ShipLayout`]: hull, hold markings and sensor, console, lights.
 fn spawn_ship(
@@ -420,11 +410,17 @@ fn spawn_ship(
             }
         });
 
-    // The console: a desk with a glowing screen tilted toward the cabin.
+    // The console: a desk, with a tall glowing launch panel behind it (against the side
+    // wall) that can be seen and aimed at from across the cabin, and a light.
     let console = layout.console;
     let desk = console.size();
     let desk_center = Vec3::new(console.center().x, 0.0, console.center().z);
-    let screen = Vec3::new(0.05, desk.z * 0.8, desk.x * 0.7);
+    let panel = Vec3::new(
+        CONSOLE_PANEL_THICKNESS,
+        CONSOLE_PANEL_TOP - desk.y,
+        desk.z * 0.9,
+    );
+    let panel_center = Vec3::new((desk.x - panel.x) * 0.5, desk.y + panel.y * 0.5, 0.0);
     let console_material = materials.add(StandardMaterial {
         base_color: CONSOLE_COLOR,
         ..default()
@@ -439,16 +435,26 @@ fn spawn_ship(
             Name::new("Ship Console"),
             ShipConsole,
             RigidBody::Static,
-            Collider::compound(vec![(
-                Vec3::Y * desk.y * 0.5,
-                Quat::IDENTITY,
-                Collider::cuboid(desk.x, desk.y, desk.z),
-            )]),
+            Collider::compound(vec![
+                (
+                    Vec3::Y * desk.y * 0.5,
+                    Quat::IDENTITY,
+                    Collider::cuboid(desk.x, desk.y, desk.z),
+                ),
+                (
+                    panel_center,
+                    Quat::IDENTITY,
+                    Collider::cuboid(panel.x, panel.y, panel.z),
+                ),
+            ]),
             layout.world_transform(desk_center),
             Visibility::default(),
-            FloatingLabel(CONSOLE_LABEL_LEAVE.to_owned()),
-            LabelShown(false),
-            LabelOffset(CONSOLE_LABEL_OFFSET),
+            // Enabled while playing (see `update_console`).
+            Interactable {
+                reach: CONSOLE_REACH,
+                enabled: false,
+            },
+            InteractPrompt(CONSOLE_LABEL_LEAVE.to_owned()),
         ))
         .with_children(|parent| {
             parent.spawn((
@@ -456,14 +462,22 @@ fn spawn_ship(
                 MeshMaterial3d(console_material),
                 Transform::from_translation(Vec3::Y * desk.y * 0.5),
             ));
-            // Faces -X (the cabin's middle), leaning back.
             parent.spawn((
-                Name::new("Ship Console Screen"),
-                Mesh3d(cuboid(&mut meshes, Vec3::new(screen.x, screen.y, screen.z))),
+                Name::new("Ship Console Launch Panel"),
+                Mesh3d(cuboid(&mut meshes, panel)),
                 MeshMaterial3d(screen_material),
-                Transform::from_translation(Vec3::new(0.0, desk.y + 0.25, 0.0))
-                    .with_rotation(Quat::from_rotation_z(-0.5) * Quat::from_rotation_y(FRAC_PI_2))
-                    .with_scale(Vec3::ONE),
+                Transform::from_translation(panel_center),
+            ));
+            parent.spawn((
+                Name::new("Ship Console Light"),
+                PointLight {
+                    color: CONSOLE_LIGHT,
+                    intensity: 60_000.0,
+                    range: 6.0,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(Vec3::new(-1.0, CONSOLE_PANEL_TOP - 0.5, 0.0)),
             ));
         });
 }
@@ -473,54 +487,35 @@ fn cuboid(meshes: &mut Assets<Mesh>, size: Vec3) -> Handle<Mesh> {
     meshes.add(Cuboid::from_size(size))
 }
 
-/// Updates [`ConsoleTarget`]: a ray from the player's camera, ignoring the player and the
-/// prop they hold, that hits a [`ShipConsole`] within [`CONSOLE_REACH`].
-fn update_console_target(
-    camera: Query<(&GlobalTransform, Option<&Holding>), With<CharacterControllerCameraOf>>,
-    spatial: SpatialQuery,
-    consoles: Query<(), With<ShipConsole>>,
-    mut target: ResMut<ConsoleTarget>,
-) {
-    let found = camera.single().ok().and_then(|(transform, holding)| {
-        let filter = pickup_query_filter().with_excluded_entities(holding.map(|held| held.0));
-        let hit = spatial.cast_ray(
-            transform.translation(),
-            transform.forward(),
-            CONSOLE_REACH,
-            true,
-            &filter,
-        )?;
-        consoles.contains(hit.entity).then_some(hit.entity)
-    });
-    target.set_if_neq(ConsoleTarget(found));
-}
-
-/// Shows the targeted console's label, worded for what F would do now.
-fn show_console_label(
-    target: Res<ConsoleTarget>,
+/// Keeps the console's [`Interactable`] and prompt in step with the run: usable while
+/// playing, and saying what F would do now (leave, or cancel the launch).
+pub(crate) fn update_console(
     state: Res<State<RunState>>,
-    mut consoles: Query<(Entity, &mut LabelShown, &mut FloatingLabel), With<ShipConsole>>,
+    mut consoles: Query<(&mut Interactable, &mut InteractPrompt), With<ShipConsole>>,
 ) {
-    let playing = matches!(state.get(), RunState::InRun | RunState::Extracting);
+    let playing = state.is_playing();
     let text = if *state.get() == RunState::Extracting {
         CONSOLE_LABEL_CANCEL
     } else {
         CONSOLE_LABEL_LEAVE
     };
-    for (console, mut shown, mut label) in &mut consoles {
-        shown.set_if_neq(LabelShown(playing && target.0 == Some(console)));
-        if label.0 != text {
-            label.0 = text.to_owned();
+    for (mut interactable, mut prompt) in &mut consoles {
+        if interactable.enabled != playing {
+            interactable.enabled = playing;
+        }
+        if prompt.0 != text {
+            prompt.set(text);
         }
     }
 }
 
-/// Asks to leave (or to cancel leaving) when [`Interact`] fires at the console.
-///
-/// Reads the [`ConsoleTarget`] of the previous frame, like the station's button: input
-/// fires in [`PreUpdate`], before this frame's target is worked out in [`PostUpdate`].
-fn use_console(_fire: On<Fire<Interact>>, target: Res<ConsoleTarget>, mut commands: Commands) {
-    if target.0.is_some() {
+/// Asks to leave (or to cancel leaving) when the player uses the console.
+pub(crate) fn use_console(
+    interacted: On<Interacted>,
+    consoles: Query<(), With<ShipConsole>>,
+    mut commands: Commands,
+) {
+    if consoles.contains(interacted.entity) {
         commands.trigger(RequestLeave);
     }
 }

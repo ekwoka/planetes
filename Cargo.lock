@@ -2942,6 +2942,7 @@ dependencies = [
  "planetes_station",
  "planetes_station_env",
  "planetes_station_gen",
+ "planetes_ui",
  "planetes_vitals",
  "rand 0.10.4",
  "ron",
@@ -5696,10 +5697,10 @@ dependencies = [
  "avian3d",
  "bevy",
  "bevy_ahoy",
- "bevy_ui_anchor",
- "bevy_ui_html",
+ "bevy_enhanced_input",
  "planetes_character",
  "planetes_items",
+ "planetes_ui",
  "ron",
  "serde",
 ]
@@ -5742,6 +5743,7 @@ dependencies = [
  "planetes_props",
  "planetes_station_env",
  "planetes_station_gen",
+ "planetes_ui",
  "planetes_vitals",
  "rand 0.10.4",
 ]
@@ -5768,6 +5770,15 @@ dependencies = [
  "rand 0.10.4",
  "ron",
  "serde",
+]
+
+[[package]]
+name = "planetes_ui"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_ui_anchor",
+ "bevy_ui_html",
 ]
 
 [[package]]

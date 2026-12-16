@@ -17,10 +17,7 @@ use crate::pickup::{
     HOLD_ANGULAR_EASING, HOLD_DISTANCE, HOLD_PITCH_LIMIT, MAX_PICKUP_MASS, pickup_query_filter,
 };
 
-/// Identifies the camera to be used for anchored UI elements (`bevy_ui_anchor`'s
-/// `AnchorUiPlugin`), such as the [floating labels](crate::labels).
-#[derive(Component, Default, Clone)]
-pub struct UICamera;
+pub use planetes_ui::UICamera;
 
 /// The player (`planetes_character::player`) at `spawn`, with its camera.
 ///

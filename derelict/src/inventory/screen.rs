@@ -49,7 +49,7 @@ use crate::catalog::Catalog;
 use crate::loadout::PlayerLoadout;
 use crate::profile::Profile;
 use crate::run::{HudNotice, RunPlayer, RunState};
-use crate::ui;
+use planetes_ui as ui;
 
 /// Whether the inventory screen is open (during a run).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -238,38 +238,13 @@ fn spawn_screen(
     let mass = encumbrance.map_or_else(|| loadout.total_mass(catalog), |e| e.mass);
     let status = settings.status(mass);
     commands
-        .spawn((
-            InventoryScreen,
-            Name::new("Inventory"),
-            Node {
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(10),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.0, 0.01, 0.03, 0.6)),
-            GlobalZIndex(ui::SCREEN_Z),
-        ))
+        .spawn((InventoryScreen, ui::modal_backdrop("Inventory")))
         .with_children(|screen| {
             screen
-                .spawn((
-                    InventoryPanel,
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(10),
-                        padding: UiRect::all(px(20)),
-                        border: UiRect::all(px(1)),
-                        ..default()
-                    },
-                    BackgroundColor(ui::PANEL_BACKGROUND.with_alpha(0.92)),
-                    BorderColor::all(ui::DIM.with_alpha(0.4)),
-                ))
+                .spawn((InventoryPanel, ui::modal_panel()))
                 .with_children(|panel| {
                     panel.spawn(ui::row()).with_children(|title| {
-                        title.spawn(ui::text("INVENTORY", 26.0, ui::TEXT));
+                        title.spawn(ui::text("INVENTORY", ui::font::TITLE, ui::TEXT));
                         title.spawn(ui::text(
                             format!(
                                 "{}  {}  |  {} cr",
@@ -277,7 +252,7 @@ fn spawn_screen(
                                 status.word(),
                                 loadout.total_value(catalog)
                             ),
-                            18.0,
+                            ui::font::EMPHASIS,
                             ui::ACCENT,
                         ));
                     });
@@ -285,37 +260,17 @@ fn spawn_screen(
                     panel.spawn(ui::text(
                         "Drag to move  |  [R] turn while dragging  |  Shift+drag: half a stack\n\
                          Drag off the panel or [X]: drop  |  [H] split  |  [E] equip  |  [Tab] close",
-                        13.0,
+                        ui::font::SMALL,
                         ui::DIM,
                     ));
                 });
-            screen.spawn((NoticeLine, ui::text("", 18.0, ui::ACCENT)));
+            screen.spawn((NoticeLine, ui::text("", ui::font::EMPHASIS, ui::ACCENT)));
         });
 }
 
 /// Spawns the (hidden) drag ghost once.
 pub fn spawn_ghost(mut commands: Commands) {
-    commands.spawn((
-        DragGhost,
-        Name::new("Drag Ghost"),
-        Node {
-            position_type: PositionType::Absolute,
-            display: Display::None,
-            border: UiRect::all(px(2)),
-            padding: UiRect::all(px(3)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.18)),
-        BorderColor::all(ui::ACCENT),
-        GlobalZIndex(ui::SCREEN_Z + 50),
-        Pickable::IGNORE,
-        children![(
-            Text::new(""),
-            TextFont::from_font_size(13.0),
-            TextColor(ui::TEXT),
-            Pickable::IGNORE,
-        )],
-    ));
+    commands.spawn((DragGhost, ui::drag_ghost("Drag Ghost")));
 }
 
 /// Which host the pointer works for now, if any.

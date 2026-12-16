@@ -691,6 +691,56 @@ fn stepping_off_the_ship_cancels_the_launch() {
 }
 
 #[test]
+fn using_the_console_launches_and_cancels_and_its_prompt_follows() {
+    use crate::ship::{CONSOLE_LABEL_CANCEL, CONSOLE_LABEL_LEAVE, ShipConsole};
+    use planetes_props::{Interactable, Interacted};
+    use planetes_ui::InteractPrompt;
+
+    let (mut app, _) = app();
+    app.add_observer(crate::ship::use_console)
+        .add_systems(PostUpdate, crate::ship::update_console);
+    let console = app
+        .world_mut()
+        .spawn((
+            ShipConsole,
+            Interactable {
+                reach: crate::ship::CONSOLE_REACH,
+                enabled: false,
+            },
+            InteractPrompt(String::new()),
+        ))
+        .id();
+    let prompt = |app: &App| {
+        app.world()
+            .get::<InteractPrompt>(console)
+            .unwrap()
+            .0
+            .clone()
+    };
+    let enabled = |app: &App| app.world().get::<Interactable>(console).unwrap().enabled;
+    app.update();
+    assert!(enabled(&app));
+    assert_eq!(prompt(&app), CONSOLE_LABEL_LEAVE);
+
+    app.world_mut().trigger(Interacted { entity: console });
+    app.update();
+    app.update();
+    assert_eq!(state_of(&app), RunState::Extracting);
+    assert_eq!(prompt(&app), CONSOLE_LABEL_CANCEL);
+
+    app.world_mut().trigger(Interacted { entity: console });
+    app.update();
+    app.update();
+    assert_eq!(state_of(&app), RunState::InRun);
+    assert_eq!(prompt(&app), CONSOLE_LABEL_LEAVE);
+
+    // Not usable outside a run.
+    set_state(&mut app, RunState::Hub);
+    app.update();
+    assert!(!enabled(&app));
+}
+
+#[test]
 fn the_console_cancels_a_launch_too() {
     let (mut app, _) = app();
     app.world_mut().trigger(RequestLeave);

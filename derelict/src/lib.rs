@@ -28,7 +28,7 @@
 //!   counts), banking and the death wipe;
 //! - [`market`]: quick-sell, the vendor and the market view in the hub, and taking the
 //!   free kit back after a run (D6);
-//! - [`hub`], [`results`], [`hud`]: the screens, over [`ui`]'s shared pieces;
+//! - [`hub`], [`results`], [`hud`]: the screens, built from `planetes_ui`'s widgets;
 //! - [`catalog`]: the item catalog as a system parameter;
 //! - [`survival`]: the player's oxygen, the ship's cabin air, O2 canisters and their HUD (D4);
 //! - [`hazards`]: live wires, breaches, locked lockers and sealed doors made live (D5);
@@ -58,7 +58,6 @@ pub mod run;
 pub mod ship;
 pub mod survival;
 pub mod tools;
-pub mod ui;
 
 #[cfg(test)]
 mod tests;

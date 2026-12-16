@@ -33,13 +33,11 @@ use bevy::ui::UiSystems;
 use bevy_ui_anchor::prelude::*;
 use bevy_ui_html::html;
 
-use crate::rig::UICamera;
+use crate::UICamera;
+use crate::theme::{PILL_BACKGROUND, PILL_TEXT};
 
 /// Default height (in meters) above the entity origin at which the label is anchored.
 pub const DEFAULT_LABEL_OFFSET: f32 = 0.5;
-
-const LABEL_BACKGROUND: Color = Color::srgba(0.05, 0.05, 0.08, 0.65);
-const LABEL_TEXT: Color = Color::srgba(0.95, 0.95, 0.95, 1.0);
 
 /// Shows a floating text label above this entity.
 ///
@@ -93,7 +91,7 @@ const IGNORE_PICKING: Pickable = Pickable {
     is_hoverable: false,
 };
 
-pub fn plugin(app: &mut App) {
+pub(crate) fn plugin(app: &mut App) {
     app.add_plugins(AnchorUiPlugin::<UICamera>::new());
     app.add_observer(spawn_label);
     app.add_observer(despawn_label);
@@ -173,7 +171,7 @@ fn spawn_label(
                 padding-left="8px"
                 padding-right="8px"
                 border-radius="10px"
-                background-color={LABEL_BACKGROUND}
+                background-color={PILL_BACKGROUND}
                 components={(
                     FloatingLabelPill,
                     // Starts hidden so a label never flashes before
@@ -190,7 +188,7 @@ fn spawn_label(
                         template(move |_| Ok(Text::new(text.clone()))),
                         // Not `text-color`: with `propagate` that adds `Propagate<TextColor>`
                         // to the whole label.
-                        template(|_| Ok(TextColor(LABEL_TEXT))),
+                        template(|_| Ok(TextColor(PILL_TEXT))),
                         template(|_| Ok(IGNORE_PICKING))
                     )} />
             </div>

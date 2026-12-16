@@ -14,12 +14,17 @@
 //! - [`look_target`]: what the player is looking at ([`LookTarget`]): the [`WorldItem`],
 //!   [`HeavyProp`] or [`Lookable`] (a marker games add to consoles, hazards and the like)
 //!   a ray from the camera hits first, within [`LookReach`].
+//! - [`interact_target`]: the [`InteractTarget`], what `Interact` (F) would use: the
+//!   [`Interactable`] a ray from the camera hits first, within its reach. It focuses the
+//!   on-screen prompt and triggers [`Interacted`] on a press.
 //! - [`item`]: props that are items. [`spawn_item`] draws an `ItemInstance` with its def's
 //!   prop shape (or a generic box when that is missing) and tags it [`WorldItem`].
-//! - [`labels`]: world-anchored floating text labels. See [Labels](#labels) below for the
-//!   ones this crate gives its props.
 //! - [`rig`]: the player with the camera all of the above expects ([`player_rig`]), and the
-//!   [`UICamera`] marker labels are projected through.
+//!   [`UICamera`] marker (from `planetes_ui`) labels are projected through.
+//!
+//! The labels themselves ([`FloatingLabel`]) are `planetes_ui`'s; [`plugin`] adds its
+//! `UiPlugin` if the app hasn't. See [Labels](#labels) below for the ones this crate gives
+//! its props.
 //!
 //! # Labels
 //!
@@ -51,8 +56,8 @@
 //! ```
 
 pub mod hold;
+pub mod interact_target;
 pub mod item;
-pub mod labels;
 pub mod look_target;
 pub mod pickup;
 pub mod pickup_target;
@@ -63,24 +68,31 @@ mod smoothing;
 
 use bevy::prelude::*;
 
+pub use interact_target::{
+    DEFAULT_INTERACT_REACH, InteractTarget, InteractTargetSystems, Interactable, Interacted,
+};
 pub use item::{ItemLabel, WorldItem, set_world_item, spawn_item};
-pub use labels::{FloatingLabel, FloatingLabelSystems, LabelOffset, LabelShown};
+// Labels moved to `planetes_ui`; props still label items, heavy props and lookables.
 pub use look_target::{LookReach, LookTarget, LookTargetSystems, Lookable};
 pub use pickup_target::{PickupTarget, PickupTargetSystems};
+use planetes_ui::{FloatingLabel, FloatingLabelSystems, LabelShown};
 pub use rig::{UICamera, player_rig};
 pub use shape::{Part, PropShape, PropShapes, Shape, prop_scene, spawn_prop};
 
-/// Adds everything in this crate: holding, push limits, floating labels, pickup and look
+/// Adds everything in this crate (and `planetes_ui`'s plugin): holding, push limits, pickup and look
 /// targeting, item labels, the camera smoothing fix and the [`PropShapes`] registry
 /// (built-in shapes, unless the app inserted its own first).
 pub fn plugin(app: &mut App) {
     app.add_plugins((
         hold::plugin,
         push_limit::plugin,
-        labels::plugin,
         pickup_target::plugin,
+        interact_target::plugin,
         look_target::plugin,
     ));
+    if !app.is_plugin_added::<planetes_ui::UiPlugin>() {
+        app.add_plugins(planetes_ui::UiPlugin);
+    }
     app.init_resource::<PropShapes>();
     app.insert_resource(ShowAllLabels::from_env());
     app.add_observer(label_pickup_items)

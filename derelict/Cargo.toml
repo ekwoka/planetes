@@ -20,6 +20,8 @@ planetes_station.workspace = true
 # The environment plan (hazards, doors) and the layout it indexes, for the hazards.
 planetes_station_env.workspace = true
 planetes_station_gen.workspace = true
+# The shared UI: theme, widgets, labels, the interaction prompt.
+planetes_ui.workspace = true
 planetes_vitals.workspace = true
 
 bevy.workspace = true

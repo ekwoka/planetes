@@ -21,9 +21,10 @@
 use bevy::prelude::*;
 use planetes_equipment::{EquipmentUse, UseSlot};
 use planetes_items::ToolKind;
-use planetes_props::{FloatingLabel, LabelOffset, LabelShown, Revealed, WorldItem};
+use planetes_props::{Revealed, WorldItem};
 use planetes_station::{CurrentStation, Hazard, SealedDoor, StationPiece};
 use planetes_station_gen::RoomKind;
+use planetes_ui::{FloatingLabel, LabelOffset, LabelShown};
 use planetes_vitals::AtmosphereVolume;
 
 use crate::survival::atmosphere_readout;

@@ -31,7 +31,7 @@ use crate::inventory::screen::{DragState, HoveredBlock, handle_pointer};
 use crate::inventory::view::ItemBlock;
 use crate::profile::{MarketTuning, Profile};
 use crate::run::RunState;
-use crate::ui;
+use planetes_ui as ui;
 
 /// Width (px) of the market column.
 pub const PANEL_WIDTH: f32 = 470.0;
@@ -41,13 +41,6 @@ const MAX_PRICES: usize = 9;
 const MAX_BULK_LINES: usize = 8;
 /// A press and release closer than this (px) is a click, not a drag.
 const CLICK_SLOP: f32 = 6.0;
-
-const TAB_IDLE: Color = Color::srgba(1.0, 1.0, 1.0, 0.06);
-const TAB_ACTIVE: Color = Color::srgb(0.12, 0.30, 0.20);
-const SMALL_BUTTON: Color = Color::srgba(1.0, 1.0, 1.0, 0.10);
-const SMALL_BUTTON_HOVER: Color = Color::srgba(1.0, 1.0, 1.0, 0.22);
-const SELECTED_FILL: Color = Color::srgba(1.0, 0.72, 0.25, 0.28);
-const LINE_SELECTED: Color = Color::srgba(1.0, 0.72, 0.25, 0.16);
 
 /// The market column's tabs.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -187,26 +180,8 @@ fn mark_selected(
         commands.spawn((
             SelectionMark,
             ChildOf(entity),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                width: percent(100),
-                height: percent(100),
-                border: UiRect::all(px(2)),
-                justify_content: JustifyContent::FlexStart,
-                align_items: AlignItems::FlexEnd,
-                ..default()
-            },
-            BackgroundColor(SELECTED_FILL),
-            BorderColor::all(ui::ACCENT),
-            Pickable::IGNORE,
-            children![(
-                Text::new(label),
-                TextFont::from_font_size(10.0),
-                TextColor(ui::TEXT),
-                Pickable::IGNORE,
-            )],
+            ui::outline_overlay(ui::SELECTED_FILL, ui::ACCENT),
+            children![ui::text(label, ui::font::TINY, ui::TEXT)],
         ));
     }
 }
@@ -251,18 +226,8 @@ fn sync_panel(
 /// A small text button that writes `action` when clicked.
 fn small_button(parent: &mut ChildSpawnerCommands, label: &str, action: MarketAction) {
     parent
-        .spawn((
-            Name::new(format!("Button: {label}")),
-            Node {
-                padding: UiRect::axes(px(6), px(1)),
-                ..default()
-            },
-            BackgroundColor(SMALL_BUTTON),
-            children![(ui::text(label.to_owned(), 13.0, ui::TEXT), Pickable::IGNORE)],
-        ))
-        .observe(clicked(action))
-        .observe(hover(SMALL_BUTTON_HOVER))
-        .observe(unhover(SMALL_BUTTON));
+        .spawn(ui::small_button(label, ui::TEXT))
+        .observe(ui::write_on_click(action));
 }
 
 /// The `to stash` button on a bulk line: [`MarketAction::ToStash`]. It works on every
@@ -270,15 +235,7 @@ fn small_button(parent: &mut ChildSpawnerCommands, label: &str, action: MarketAc
 /// toggle the line's sale selection too).
 fn to_stash_button(parent: &mut ChildSpawnerCommands, uid: ItemUid) {
     parent
-        .spawn((
-            Name::new("Button: to stash"),
-            Node {
-                padding: UiRect::axes(px(6), px(1)),
-                ..default()
-            },
-            BackgroundColor(SMALL_BUTTON),
-            children![(ui::text("to stash", 13.0, ui::GOOD), Pickable::IGNORE)],
-        ))
+        .spawn(ui::small_button("to stash", ui::GOOD))
         .observe(
             move |mut click: On<PointerClick>, mut actions: MessageWriter<MarketAction>| {
                 click.propagate(false);
@@ -286,73 +243,19 @@ fn to_stash_button(parent: &mut ChildSpawnerCommands, uid: ItemUid) {
                     actions.write(MarketAction::ToStash { uid });
                 }
             },
-        )
-        .observe(hover(SMALL_BUTTON_HOVER))
-        .observe(unhover(SMALL_BUTTON));
-}
-
-/// An observer writing `action` on a left click.
-fn clicked(
-    action: MarketAction,
-) -> impl Fn(On<PointerClick>, MessageWriter<MarketAction>) + Send + Sync + 'static {
-    move |click: On<PointerClick>, mut actions: MessageWriter<MarketAction>| {
-        if click.button == PointerButton::Primary {
-            actions.write(action.clone());
-        }
-    }
-}
-
-fn hover(color: Color) -> impl Fn(On<PointerOver>, Query<&mut BackgroundColor>) {
-    move |over: On<PointerOver>, mut colors: Query<&mut BackgroundColor>| {
-        if let Ok(mut background) = colors.get_mut(over.entity) {
-            background.0 = color;
-        }
-    }
-}
-
-fn unhover(color: Color) -> impl Fn(On<PointerOut>, Query<&mut BackgroundColor>) {
-    move |out: On<PointerOut>, mut colors: Query<&mut BackgroundColor>| {
-        if let Ok(mut background) = colors.get_mut(out.entity) {
-            background.0 = color;
-        }
-    }
+        );
 }
 
 fn spawn_tabs(panel: &mut ChildSpawnerCommands, active: HubTab) {
     panel
         .spawn(Node {
-            flex_direction: FlexDirection::Row,
-            column_gap: px(6),
             margin: UiRect::bottom(px(6)),
-            ..default()
+            ..ui::cluster(6.0)
         })
         .with_children(|tabs| {
             for tab in HubTab::ALL {
-                let color = if tab == active { TAB_ACTIVE } else { TAB_IDLE };
-                let mut entity = tabs.spawn((
-                    Name::new(format!("Tab: {}", tab.title())),
-                    Node {
-                        padding: UiRect::axes(px(14), px(4)),
-                        border: UiRect::bottom(px(2)),
-                        ..default()
-                    },
-                    BackgroundColor(color),
-                    BorderColor::all(if tab == active { ui::GOOD } else { Color::NONE }),
-                    children![(
-                        ui::text(
-                            tab.title(),
-                            16.0,
-                            if tab == active { ui::TEXT } else { ui::DIM }
-                        ),
-                        Pickable::IGNORE
-                    )],
-                ));
-                entity.observe(clicked(MarketAction::Tab(tab)));
-                if tab != active {
-                    entity
-                        .observe(hover(SMALL_BUTTON_HOVER))
-                        .observe(unhover(TAB_IDLE));
-                }
+                tabs.spawn(ui::tab(tab.title(), tab == active))
+                    .observe(ui::write_on_click(MarketAction::Tab(tab)));
             }
         });
 }
@@ -384,13 +287,13 @@ fn spawn_sell(
     let bulk_value: u64 = profile.bulk.iter().map(|i| catalog.value_of(i)).sum();
     panel.spawn(ui::text(
         format!("BULK STORAGE   {bulk_value} cr"),
-        16.0,
+        ui::font::BODY,
         ui::ACCENT,
     ));
     if profile.bulk.is_empty() {
         panel.spawn(ui::text(
             "Empty. Hand-carry loot and stash overflow land here.",
-            13.0,
+            ui::font::SMALL,
             ui::DIM,
         ));
     }
@@ -405,7 +308,7 @@ fn spawn_sell(
             None => format!("[ ] {name} x {}", item.count),
         };
         let fill = if selected.is_some() {
-            LINE_SELECTED
+            ui::SELECTED_LINE
         } else {
             Color::NONE
         };
@@ -416,23 +319,21 @@ fn spawn_sell(
             .any(|a| a.source == Source::Bulk && a.item.uid == uid);
         let mut line = panel.spawn((
             Name::new(format!("Bulk line {name}")),
-            Node {
-                align_items: AlignItems::Center,
-                ..row_node()
-            },
-            BackgroundColor(fill),
+            ui::surface(
+                Node {
+                    align_items: AlignItems::Center,
+                    ..ui::row()
+                },
+                fill,
+            ),
         ));
         line.with_children(|line| {
-            line.spawn((ui::text(label, 14.0, ui::TEXT), Pickable::IGNORE));
-            line.spawn(Node {
-                column_gap: px(8),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|right| {
-                right.spawn((
-                    ui::text(format!("{} cr", catalog.value_of(item)), 14.0, ui::ACCENT),
-                    Pickable::IGNORE,
+            line.spawn(ui::text(label, ui::font::LIST, ui::TEXT));
+            line.spawn(ui::cluster(8.0)).with_children(|right| {
+                right.spawn(ui::text(
+                    format!("{} cr", catalog.value_of(item)),
+                    ui::font::LIST,
+                    ui::ACCENT,
                 ));
                 // Grid items (overflow, or bought with a full stash) can go back into
                 // the stash; hand-carry items only ever live here.
@@ -460,19 +361,19 @@ fn spawn_sell(
     if profile.bulk.len() > MAX_BULK_LINES {
         panel.spawn(ui::text(
             format!("... and {} more", profile.bulk.len() - MAX_BULK_LINES),
-            13.0,
+            ui::font::SMALL,
             ui::DIM,
         ));
     }
 
     // The quote.
     panel
-        .spawn((Node {
+        .spawn(Node {
             margin: UiRect::top(px(10)),
-            ..row_node()
-        },))
+            ..ui::row()
+        })
         .with_children(|title| {
-            title.spawn(ui::text("QUICK-SELL", 16.0, ui::GOOD));
+            title.spawn(ui::text("QUICK-SELL", ui::font::BODY, ui::GOOD));
             if !selection.is_empty() {
                 small_button(title, "clear", MarketAction::Clear);
             }
@@ -481,7 +382,7 @@ fn spawn_sell(
         panel.spawn(ui::text(
             "Click stash items or bulk lines to select them.\n\
              Right click: every unit of that kind.",
-            13.0,
+            ui::font::SMALL,
             ui::DIM,
         ));
         return;
@@ -492,20 +393,28 @@ fn spawn_sell(
     panel.spawn((
         Node {
             margin: UiRect::top(px(6)),
-            ..row_node()
+            ..ui::row()
         },
         children![
-            ui::text("TOTAL", 18.0, ui::TEXT),
-            ui::text(format!("{} cr", sale.quote.total), 18.0, ui::ACCENT),
+            ui::text("TOTAL", ui::font::EMPHASIS, ui::TEXT),
+            ui::text(
+                format!("{} cr", sale.quote.total),
+                ui::font::EMPHASIS,
+                ui::ACCENT
+            ),
         ],
     ));
     let units: u32 = sale.picks.iter().map(|p| u32::from(p.item.count)).sum();
-    ui::spawn_button(panel, &format!("SELL {units} FOR {} CR", sale.quote.total))
-        .observe(clicked(MarketAction::Sell));
+    panel
+        .spawn(ui::button(format!(
+            "SELL {units} FOR {} CR",
+            sale.quote.total
+        )))
+        .observe(ui::write_on_click(MarketAction::Sell));
     panel.spawn(ui::text(
         "Each unit sold pushes its price down (that's the falling\n\
          prices above); prices recover a little every run.",
-        12.0,
+        ui::font::CAPTION,
         ui::DIM,
     ));
 }
@@ -527,32 +436,25 @@ fn spawn_kind_line(
         selected.to_string()
     };
     panel
-        .spawn(Node {
+        .spawn(ui::card(Node {
             flex_direction: FlexDirection::Column,
-            margin: UiRect::top(px(4)),
-            padding: UiRect::axes(px(6), px(3)),
-            ..default()
-        })
-        .insert(BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.03)))
+            ..ui::card_node()
+        }))
         .with_children(|block| {
             block.spawn(ui::row()).with_children(|row| {
-                row.spawn(Node {
-                    column_gap: px(10),
-                    ..default()
-                })
-                .with_children(|left| {
-                    left.spawn(ui::text(format!("{count} x {name}"), 15.0, ui::TEXT));
+                row.spawn(ui::cluster(10.0)).with_children(|left| {
+                    left.spawn(ui::text(
+                        format!("{count} x {name}"),
+                        ui::font::LIST,
+                        ui::TEXT,
+                    ));
                     left.spawn(ui::text(
                         format!("{:.0}% {}", kind.index * 100.0, index_badge(kind.index)),
-                        13.0,
+                        ui::font::SMALL,
                         badge_color(kind.index),
                     ));
                 });
-                row.spawn(Node {
-                    column_gap: px(3),
-                    ..default()
-                })
-                .with_children(|buttons| {
+                row.spawn(ui::cluster(3.0)).with_children(|buttons| {
                     let def = kind.def.clone();
                     small_button(
                         buttons,
@@ -586,7 +488,7 @@ fn spawn_kind_line(
                     price_run(&kind.unit_prices, MAX_PRICES),
                     kind.subtotal
                 ),
-                13.0,
+                ui::font::SMALL,
                 ui::ACCENT,
             ));
         });
@@ -601,13 +503,13 @@ fn spawn_vendor(
 ) {
     panel.spawn(ui::text(
         format!("VENDOR   you have {} cr", profile.credits),
-        16.0,
+        ui::font::BODY,
         ui::ACCENT,
     ));
     panel.spawn(ui::text(
         "Gear for the next run. Prices follow the market up, not\n\
          down, and stay above anything you could sell it for.",
-        13.0,
+        ui::font::SMALL,
         ui::DIM,
     ));
     for (index, line) in stock.items.iter().enumerate() {
@@ -625,33 +527,29 @@ fn spawn_vendor(
             .sum();
         let affordable = price <= profile.credits;
         panel
-            .spawn((
-                Node {
-                    margin: UiRect::top(px(6)),
-                    padding: UiRect::axes(px(6), px(4)),
-                    align_items: AlignItems::Center,
-                    ..row_node()
-                },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.03)),
-            ))
+            .spawn(ui::card(Node {
+                margin: UiRect::top(px(6)),
+                padding: UiRect::axes(px(6), px(4)),
+                align_items: AlignItems::Center,
+                ..ui::card_node()
+            }))
             .with_children(|row| {
-                row.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    ..default()
-                })
-                .with_children(|left| {
-                    left.spawn(ui::text(name_of(catalog, &line.id), 16.0, ui::TEXT));
-                    left.spawn(ui::text(format!("you own {owned}"), 12.0, ui::DIM));
+                row.spawn(ui::column(0.0)).with_children(|left| {
+                    left.spawn(ui::text(
+                        name_of(catalog, &line.id),
+                        ui::font::BODY,
+                        ui::TEXT,
+                    ));
+                    left.spawn(ui::text(
+                        format!("you own {owned}"),
+                        ui::font::CAPTION,
+                        ui::DIM,
+                    ));
                 });
-                row.spawn(Node {
-                    column_gap: px(12),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|right| {
+                row.spawn(ui::cluster(12.0)).with_children(|right| {
                     right.spawn(ui::text(
                         format!("{price} cr"),
-                        16.0,
+                        ui::font::BODY,
                         if affordable { ui::ACCENT } else { ui::BAD },
                     ));
                     small_button(right, "BUY", MarketAction::Buy { index });
@@ -661,25 +559,22 @@ fn spawn_vendor(
     panel.spawn((
         ui::text(
             "Bought items go to the stash (bulk storage if it is full).",
-            12.0,
+            ui::font::CAPTION,
             ui::DIM,
         ),
-        Node {
-            margin: UiRect::top(px(8)),
-            ..default()
-        },
+        ui::gap_above(8.0),
     ));
 }
 
 fn spawn_market(panel: &mut ChildSpawnerCommands, catalog: &ItemCatalog, profile: &Profile) {
     panel.spawn(ui::text(
         "MARKET   price index, 100 = base",
-        16.0,
+        ui::font::BODY,
         ui::ACCENT,
     ));
     panel.spawn(ui::text(
         "Oldest to now:  >  a sale,  |  a run passing.",
-        12.0,
+        ui::font::CAPTION,
         ui::DIM,
     ));
     let mut ids: Vec<&String> = profile.market.items.keys().collect();
@@ -687,7 +582,7 @@ fn spawn_market(panel: &mut ChildSpawnerCommands, catalog: &ItemCatalog, profile
     if ids.is_empty() {
         panel.spawn(ui::text(
             "Nothing sold yet: every price is at base.",
-            13.0,
+            ui::font::SMALL,
             ui::DIM,
         ));
     }
@@ -707,57 +602,40 @@ fn spawn_market(panel: &mut ChildSpawnerCommands, catalog: &ItemCatalog, profile
             })
             .collect::<String>();
         panel
-            .spawn((Node {
-                flex_direction: FlexDirection::Column,
+            .spawn(Node {
                 margin: UiRect::top(px(4)),
-                ..default()
-            },))
+                ..ui::column(0.0)
+            })
             .with_children(|block| {
                 block.spawn(ui::row()).with_children(|row| {
-                    row.spawn(ui::text(name_of(catalog, id), 15.0, ui::TEXT));
+                    row.spawn(ui::text(name_of(catalog, id), ui::font::LIST, ui::TEXT));
                     row.spawn(ui::text(
                         format!("{:.0}% {}", now * 100.0, index_badge(now)),
-                        15.0,
+                        ui::font::LIST,
                         badge_color(now),
                     ));
                 });
-                block.spawn(ui::text(trend, 12.0, ui::DIM));
+                block.spawn(ui::text(trend, ui::font::CAPTION, ui::DIM));
             });
     }
     panel.spawn((
         ui::text(
             "Selling pushes an item's price down (and, a little, items\n\
              like it). Each run, prices recover half the way to base.",
-            12.0,
+            ui::font::CAPTION,
             ui::DIM,
         ),
-        Node {
-            margin: UiRect::top(px(8)),
-            ..default()
-        },
+        ui::gap_above(8.0),
     ));
 }
 
-/// [`ui::row`]'s node, to set more fields on.
-fn row_node() -> Node {
-    Node {
-        flex_direction: FlexDirection::Row,
-        justify_content: JustifyContent::SpaceBetween,
-        column_gap: px(24),
-        ..default()
-    }
-}
-
-/// The market column's node: a section box of [`PANEL_WIDTH`], so long lines wrap.
+/// The market column: a section box of [`PANEL_WIDTH`], so long lines wrap.
 pub fn panel_node() -> impl Bundle {
-    (
+    ui::surface(
         Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(4),
-            padding: UiRect::all(px(14)),
             width: px(PANEL_WIDTH),
-            ..default()
+            ..ui::section_node()
         },
-        BackgroundColor(ui::SECTION_BACKGROUND),
+        ui::SECTION_BACKGROUND,
     )
 }

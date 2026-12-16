@@ -10,12 +10,13 @@ rust-version.workspace = true
 # Local Packages
 planetes_character.workspace = true
 planetes_items.workspace = true
-bevy_ui_html.workspace = true
+planetes_ui.workspace = true
 
 # The `bevy` umbrella rather than subcrates: avian3d and bevy_ahoy depend on it anyway.
 bevy.workspace = true
 bevy_ahoy.workspace = true
-bevy_ui_anchor.workspace = true
+# `Fire<Interact>`, for the interaction target.
+bevy_enhanced_input.workspace = true
 
 # Physics
 avian3d.workspace = true
